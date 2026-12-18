@@ -274,21 +274,31 @@ await step('attendance', async () => {
   await shot(P, 'employee-attendance');
 });
 
-sec('5. Weekly goals');
+sec('5. Weekly goals (targets set by HR)');
 await step('goals', async () => {
   await go(P, '/goals');
-  await P.fill('#tg-text', 'Run 2 webinars'); await P.fill('main input[type=number]', '2'); await P.click('button:has-text("Add target")'); await P.waitForTimeout(800);
-  await P.fill('#tg-text', 'Send 60 LinkedIn messages'); await P.selectOption('main select', 'messages'); await P.fill('main input[type=number]', '60'); await P.click('button:has-text("Add target")'); await P.waitForTimeout(800);
-  ok('Targets added (manual and auto-linked)', (await P.locator('.target').count()) >= 2 + 0 && /Auto · LinkedIn/.test(await P.textContent('main')));
+  ok('Employees can’t add targets themselves', (await P.locator('#tg-text, button:has-text("Add target")').count()) === 0 && /set by HR/.test(await P.textContent('main')));
+  const hq = await login('krish@example.com', { role: 'hr' });
+  await go(hq, '/reviews');
+  const card = hq.locator('.pc', { hasText: 'Puneet' });
+  await card.locator('button:has-text("+ Set a target")').click();
+  await card.locator('.tform input[type=text]').fill('Run 2 webinars'); await card.locator('.tform input[type=number]').fill('2'); await card.locator('.tform button:has-text("Add target")').click(); await hq.waitForTimeout(900);
+  await card.locator('.tform input[type=text]').fill('Send 60 LinkedIn messages'); await card.locator('.tform select').selectOption('messages'); await card.locator('.tform input[type=number]').fill('60'); await card.locator('.tform button:has-text("Add target")').click(); await hq.waitForTimeout(900);
+  ok('HR sets a person’s weekly targets on Weekly reviews', /Run 2 webinars/.test(await card.textContent()) && /Auto · LinkedIn/.test(await card.textContent()));
+  await hq.click('main a:has-text("Next")'); await hq.waitForURL(/\?w=/, { timeout: 10000 }).catch(() => {});
+  ok('HR can plan next week’s targets', (await hq.locator('.pc button:has-text("+ Set a target")').count()) > 0);
+  await go(P, '/goals');
   const t = P.locator('.target', { hasText: 'Run 2 webinars' });
+  ok('Employee sees the targets HR set', (await t.count()) === 1);
+  ok('Employee can’t remove a target', (await t.locator('button.x').count()) === 0);
   await t.locator('button[aria-label=Increase]').click(); await P.waitForTimeout(700); await t.locator('button[aria-label=Increase]').click(); await P.waitForTimeout(700); await t.locator('button[aria-label=Decrease]').click(); await P.waitForTimeout(900);
-  ok('Manual target +/− works', /1\/2/.test(await t.textContent()));
+  ok('Employee updates progress on a manual target', /1\/2/.test(await t.textContent()));
   ok('Auto target follows daily numbers', /\d+\/60/.test(await P.locator('.target', { hasText: '60 LinkedIn' }).textContent()));
-  ok('Overall % shown', /% achieved/.test(await P.textContent('main')));
   await P.fill('main textarea', 'Good week for outreach; need the student list earlier.'); await P.click('button:has-text("Save review")');
   ok('Self-review saves', /Review saved/.test(await toast(P)));
-  await P.locator('.target', { hasText: 'Run 2 webinars' }).locator('button.x').click(); await P.waitForTimeout(800);
-  ok('Target can be removed', (await P.locator('.target', { hasText: 'Run 2 webinars' }).count()) === 0);
+  await go(hq, '/reviews');
+  await hq.locator('.pc', { hasText: 'Puneet' }).locator('button[aria-label="Remove target Run 2 webinars"]').click(); await hq.waitForTimeout(900);
+  ok('HR can remove a target', !/Run 2 webinars/.test(await hq.locator('.pc', { hasText: 'Puneet' }).textContent()));
   await P.click('main a:has-text("Next")'); await P.waitForURL(/\?w=/, { timeout: 10000 }).catch(() => {}); ok('Week navigation', /\?w=/.test(P.url()));
 });
 
@@ -342,30 +352,17 @@ await step('profile', async () => {
   await shot(P, 'employee-profile');
 });
 
-sec('7. Team pages (as an employee)');
-await step('team', async () => {
-  await go(P, '/team');
-  ok('Team overview lists everyone A–Z', (await P.locator('.pulse li').count()) >= 15);
-  const names = await P.locator('.pulse li .pn b').allTextContents();
-  ok('Sorted A–Z', JSON.stringify(names) === JSON.stringify([...names].sort((a, b) => a.replace(/^Dr\. /, '').localeCompare(b.replace(/^Dr\. /, '')))), names.join(','));
-  ok('Live header and three rings', /working right now/.test(await P.textContent('.hero')) && (await P.locator('.ring').count()) === 3);
-  await P.click('.tiles6 .tile >> nth=0'); ok('KPI tile filters the list', /In office \(/.test(await P.textContent('.card h3')));
-  await P.click('button:has-text("Show everyone")');
-  ok('Employees don’t see the HR attention list or spot checks', (await P.locator('text=Needs your attention').count()) === 0 && (await P.locator('.spot').count()) === 0);
-  await P.click('main a:has-text("Previous day")'); await P.waitForURL(/\?d=/, { timeout: 10000 }).catch(() => {}); ok('Day navigator', /\?d=/.test(P.url()));
-  await go(P, `/team/${ids.Krish}`);
-  ok('Person page shows month stats, calendar, goals, day by day', /Late marks/.test(await P.textContent('main')) && (await P.locator('.calg').count()) === 1 && /Day by day/.test(await P.textContent('main')));
-  ok('Employees see no HR controls on person pages', (await P.locator('text=Correct check-in').count()) === 0);
-  await go(P, '/sheet');
-  ok('Attendance sheet: people across, days down', (await P.locator('.reg thead th.pp').count()) >= 15 && (await P.locator('.reg tbody tr').count()) >= 28);
-  ok('Outreach & output table with team total', /Team total/.test(await P.textContent('main')));
-  ok('Employees can’t download the muster roll', (await P.locator('a:has-text("Download muster roll")').count()) === 0);
-  await go(P, '/reviews'); ok('Weekly reviews show a card per person', (await P.locator('.grid .pc').count()) >= 15);
-  ok('Employees can’t give feedback', (await P.locator('button:has-text("Send feedback")').count()) === 0);
-  await go(P, '/rules'); ok('Rules page shows the 7 sections from settings', (await P.locator('.rules h3').count()) === 7 && /10:15 AM/.test(await P.textContent('.rules')));
-  for (const u of ['/hr', '/hr/records', '/hr/settings', '/hr/compliance', `/hr/records/${ids.Krish}`]) { await go(P, u); ok(`AC7: employee is kept out of ${u}`, P.url().endsWith('/home'), P.url()); }
+sec('7. Privacy: employees see only their own data');
+await step('privacy', async () => {
+  await go(P, '/home');
+  ok('No Team section in an employee’s menu', (await P.locator('.side .ng:text-is("Team")').count()) === 0 && (await P.locator('.side a[href="/team"], .side a[href="/sheet"], .side a[href="/reviews"]').count()) === 0);
+  for (const u of ['/team', '/sheet', '/reviews', `/team/${ids.Krish}`, '/hr', '/hr/records', '/hr/settings', '/hr/compliance', `/hr/records/${ids.Krish}`]) {
+    await go(P, u); ok(`Employee is kept out of ${u}`, P.url().endsWith('/home'), P.url());
+  }
   const r = await P.request.get(U + '/api/registers/employees'); ok('AC7: employee gets 403 from registers', r.status() === 403);
-  await shot(P, 'employee-team');
+  await go(P, '/rules'); ok('Rules page shows the 7 sections from settings', (await P.locator('.rules h3').count()) === 7 && /10:15 AM/.test(await P.textContent('.rules')));
+  ok('Rules say records are private to you and HR', /visible only to you and HR/.test(await P.textContent('.rules')));
+  await shot(P, 'employee-menu');
 });
 
 sec('8. HR: desk, approvals, edits, absences');
@@ -482,6 +479,55 @@ await step('assign', async () => {
   await H.click('.side .thsw button:has-text("Auto")'); await H.waitForTimeout(300);
   ok('Auto follows the device', (await H.getAttribute('html', 'data-theme')) === null);
   ok('Home shows today’s status in the sidebar', /Not in|In|Done|Leave/.test(await p.textContent('.side .nd')));
+});
+
+sec('9c. Requests between teammates, and the self-tasks switch');
+await step('requests', async () => {
+  const p = await login('puneet@example.com', { pw: 'new-password-1' });
+  await go(p, '/requests');
+  const send = async (who, text) => {
+    await p.click('button:has-text("+ Request work")');
+    await p.selectOption('.sheet select', { label: who });
+    await p.fill('.sheet input[type=text]', text);
+    await p.fill('.sheet textarea', 'Needed for the HDFC call on Friday');
+    await p.click('.sheet button:has-text("Send request")');
+    return toast(p);
+  };
+  ok('Employee requests work from a teammate', /Request sent to Khushi/.test(await send('Khushi', 'Updated demo deck for HDFC')));
+  await send('Khushi', 'Student list for NMIMS'); await send('Khushi', 'Logo files in SVG');
+  ok('"You asked" lists the requests as Waiting', (await p.locator('#outgoing li:has-text("Waiting")').count()) === 3);
+  await p.locator('#outgoing li', { hasText: 'Logo files' }).locator('button:has-text("Withdraw")').click();
+  ok('Requester can withdraw a waiting request', /withdrawn/.test(await toast(p)));
+  const k = await login('khushi@example.com'); await closeGuide(k);
+  ok('Recipient sees a Home banner for waiting requests', /2 teammate requests waiting/.test(await k.textContent('main')));
+  ok('Sidebar badge on Requests', (await k.textContent('.side a[href="/requests"] .nb')) === '2');
+  await go(k, '/requests');
+  const inc = (t) => k.locator('#incoming li', { hasText: t });
+  await inc('Student list').locator('button:has-text("Decline")').click();
+  await inc('Student list').locator('button:has-text("Send")').click();
+  ok('Declining needs a reason', /why/.test(await toast(k)));
+  await inc('Student list').locator('input').fill('Puneet has that list already'); await inc('Student list').locator('button:has-text("Send")').click();
+  ok('Recipient declines with a reason', /Declined/.test(await toast(k)));
+  await inc('Updated demo deck').locator('button:has-text("Accept")').click();
+  ok('Recipient accepts', /Added to your tasks/.test(await toast(k)));
+  await go(k, '/home');
+  const row = k.locator('.trow', { hasText: 'Updated demo deck' });
+  ok('Accepted request is on the recipient’s task list, tagged "requested by"', (await row.count()) === 1 && /requested by (Dr\. )?Puneet/.test(await row.textContent()));
+  ok('Accepted request can’t be deleted from the list', (await row.locator('button.x').count()) === 0);
+  await row.locator('select').selectOption('doing'); await k.waitForTimeout(900);
+  await go(p, '/requests');
+  ok('Requester sees live status of the task', /Accepted · In progress/.test(await p.locator('#outgoing li', { hasText: 'Updated demo deck' }).textContent()));
+  ok('Requester sees the decline reason', /has that list already/.test(await p.locator('#outgoing li', { hasText: 'Student list' }).textContent()));
+  const rq = await one("select status, task_date::text, task_id from task_requests where text='Updated demo deck for HDFC'");
+  ok('DB: accepted request linked to the task', rq.status === 'accepted' && !!rq.task_id, JSON.stringify(rq));
+  // self-tasks switch
+  await go(H, '/hr/settings');
+  await H.locator('label.chk', { hasText: 'Employees can add their own daily tasks' }).locator('input').uncheck(); await H.click('button:has-text("Save rules")'); await toast(H);
+  await go(k, '/home');
+  ok('With self-tasks off, employees have no "Add task" box', (await k.locator('#newtask').count()) === 0);
+  await go(H, '/hr/settings');
+  await H.locator('label.chk', { hasText: 'Employees can add their own daily tasks' }).locator('input').check(); await H.click('button:has-text("Save rules")'); await toast(H);
+  await go(k, '/home'); ok('Turning it back on restores the box', (await k.locator('#newtask').count()) === 1);
 });
 
 sec('10. HR: compliance and settings');
@@ -606,16 +652,16 @@ await step('cron', async () => {
 sec('13. Phone layout (390px) and timings');
 await step('mobile', async () => {
   const m = await login('puneet@example.com', { pw: 'new-password-1', width: 390 });
-  for (const u of ['/home', '/attendance', '/leave', '/goals', '/team', '/sheet', '/reviews', '/rules', '/profile']) {
+  for (const u of ['/home', '/attendance', '/leave', '/goals', '/requests', '/rules', '/profile']) {
     await go(m, u);
     const sw = await m.evaluate(() => document.documentElement.scrollWidth);
     ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`);
     await shot(m, 'mobile' + u.replace(/\//g, '-'));
   }
   ok('Bottom bar visible on phones', await m.locator('.bnav').isVisible());
-  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu', (await m.locator('.mmenu .nv').count()) >= 8);
+  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (6 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 6 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
   const hm = await login('krish@example.com', { role: 'hr', width: 390 });
-  for (const u of ['/hr', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
+  for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
 });
 
 /* ---------- report ---------- */

@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-199%2F199%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-211%2F211%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -83,14 +83,15 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 ### 👤 For everyone
 - **Clock in / out** on the server clock (IST): Office, WFH, Remote or Meeting/Event (with a note)
 - **Live clock card**: elapsed timer, late chip, progress through the day
-- **Today's tasks**: statuses *Not started / In progress / On hold / Blocked / Completed*; unfinished tasks **carry over** automatically
-- **Tasks assigned by HR** appear with a *from …* tag
+- **Today's tasks**: work **assigned by HR**, **requests accepted** from teammates, and (if HR allows) your own to-dos. Statuses *Not started / In progress / On hold / Blocked / Completed*; unfinished tasks **carry over** automatically
+- **Requests**: ask a teammate for work; they accept (it joins their list, tagged *requested by …*) or decline with a reason; you follow its live status
 - **Daily numbers**: role-based counters (calls, demos, MoUs, sign-ups…)
 - **Blockers**: flag one, and the senior sees it instantly
 - **End-of-day summary** is required before clocking out
 - **My attendance**: colour-coded month calendar; tap any day to plan it, fill a missed day or take leave
 - **Leave**: balances (casual / earned / LWP), multi-day or half-day requests, cancel future leave
-- **Weekly goals**: 3–5 targets, auto-linked to daily numbers or +/−, Friday self-review, senior feedback
+- **Weekly goals**: targets **set by HR**, auto-linked to daily numbers or updated with +/−; Friday self-review; HR feedback
+- **Privacy**: you see only your own attendance, tasks and goals
 - **My profile**: register-of-employees fields, photo, addresses, emergency contacts, completion meter
 - **Reminders** by email and browser push
 - **Light, dark and auto** themes · works on phones (bottom bar + menu)
@@ -104,11 +105,11 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Assign tasks** to one person or many, track status, withdraw
 - **Spot checks**: "Seen" / "Not in" (Not in = absent)
 - **Person pages**: excuse late marks, correct times, full day-by-day history
-- **Weekly reviews**: status + feedback per person
+- **Weekly reviews**: set each person's weekly targets (up to 4 weeks ahead), then status + feedback
 - **Employee records**: employment details, appointment letters, profile completeness
 - **CSV registers**: employees, muster roll, attendance, leave, overtime, **payroll summary**
 - **Compliance tracker**: Maharashtra S&E, labour codes, MLWF, PT, ESIC, POSH, EPF… with thresholds
-- **Settings**: rules, working days, holidays, Gamesdays, roster, sign-ups, accounts, reminders
+- **Settings**: rules, working days, holidays, Gamesdays, roster, sign-ups, accounts, reminders, and whether employees may add their own tasks
 - **Audit log** of every HR action
 
 </td></tr>
@@ -137,7 +138,9 @@ Everyone clocks in, **including HR and superadmins**. People with HR access choo
 | Capability | Employee | HR | Superadmin |
 |---|:-:|:-:|:-:|
 | Own clock-in, tasks, leave, goals, profile | ✅ | ✅ | ✅ |
-| View Team overview, attendance sheet, weekly reviews, person pages | ✅ | ✅ | ✅ |
+| Request work from a teammate; accept / decline requests | ✅ | ✅ | ✅ |
+| View Team overview, attendance sheet, weekly reviews, person pages | ❌ | ✅ | ✅ |
+| Set weekly targets for people | ❌ | ✅ | ✅ |
 | See others' personal records (DOB, addresses, wages…) | ❌ | ✅ | ✅ |
 | Approve leave, review edits, spot checks, corrections, assign tasks | ❌ | ✅ | ✅ |
 | Employee records, compliance, settings, CSV registers | ❌ | ✅ | ✅ |
@@ -216,6 +219,7 @@ erDiagram
     PEOPLE ||--o{ PUSH_SUBS : devices
     PEOPLE ||--o{ REMINDER_LOG : "reminded"
     PEOPLE ||--o{ AUDIT_LOG : "acts"
+    PEOPLE ||--o{ TASK_REQUESTS : "asks / is asked"
 
     PEOPLE {
         serial id PK
@@ -278,7 +282,7 @@ erDiagram
     }
 ```
 
-Also: `app_config` (settings and compliance documents), `audit_log`, `push_subs`, `reminder_log`. Migrations live in [`drizzle/`](drizzle).
+Also: `task_requests` (teammate requests: from, to, text, wanted-by, status, reply, linked task), `app_config` (settings and compliance documents), `audit_log`, `push_subs`, `reminder_log`. Migrations live in [`drizzle/`](drizzle).
 
 ---
 
@@ -432,6 +436,7 @@ HR sign-in asks you to scan a QR code with Google or Microsoft Authenticator the
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:seed` | Demo data (local only) |
 | `npm run roster` | Load the real team into any DB (insert-only, idempotent) |
+| `npm run reset` | Back up, then clear all activity and set the go-live date (dry run unless `--confirm`) |
 
 ---
 
@@ -488,6 +493,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Monthly registers | *Employee records* or *Compliance* → download CSVs |
 | Check reminders ran | GitHub → *Actions → Reminders* (JSON lists who was reminded) |
 | Who changed what | `audit_log` table (every HR action, with before/after) |
+| Start fresh (e.g. after a trial week) | `npm run reset -- --confirm --go-live YYYY-MM-DD`: writes a JSON backup to `backups/` first, keeps people and logins |
 | Backups | Neon point-in-time restore; see [Roadmap](#-roadmap) for long-term retention |
 
 ---
@@ -497,7 +503,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **199 checks across 14 sections**: sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **211 checks across 16 sections**: privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.
@@ -580,7 +586,9 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 | Leave auto-recorded | **HR approves**; pending counts against the balance | Open question 1, resolved |
 | — | **Superadmin** role | Two personal logins manage HR access |
 | — | **Spot checks** kept from v1 | Missing from the PRD |
-| — | **HR-assigned tasks** | Requested by the team |
+| — | **HR-assigned tasks** and **teammate requests** | Requested by the team: work is assigned or requested |
+| Team pages visible to everyone | **HR / superadmin only** | Employees see only their own records |
+| Employees set their own weekly targets | **HR sets targets** | Work should be assigned |
 | — | **Payroll summary CSV** | P2 item, cheap with the rules engine |
 | Vercel Cron | **GitHub Actions** schedule | Vercel Hobby allows daily crons only |
 
