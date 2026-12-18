@@ -25,7 +25,8 @@ export function Guide({ autoOpen, s, hr, remote }: { autoOpen: boolean; s: Setti
       <p className="muted">It takes under two minutes a day.</p>
       {hr && (<>
         <h3>HR pages</h3><ul>
-          <li><b>HR desk</b>: leave requests to approve, unplanned leave and absences, attendance edits to accept, leave balances, and an HR to-do list.</li>
+          <li><b>HR desk</b>: assign tasks, approve leave, accept attendance edits, check balances and the HR to-do list.</li>
+          <li><b>Team</b> (HR only): who’s working right now, the attendance sheet, and Weekly reviews, where you set each person’s targets and give feedback.</li>
           <li><b>Employee records</b>: the register of employees; add employment details and appointment-letter dates.</li>
           <li><b>Attendance sheet</b> and <b>Compliance</b>: monthly registers to download, and the statutory checklist.</li>
           <li><b>On someone’s page</b>: excuse a late mark, record a spot check or correct a time.</li>
@@ -34,7 +35,7 @@ export function Guide({ autoOpen, s, hr, remote }: { autoOpen: boolean; s: Setti
       </>)}
       <h3>Your day</h3><ol>
         <li><b>Clock in</b> on <b>Home</b>. Pick where you’re working ({remote ? 'Remote' : 'Office or Home'}, or Meeting / Event for demos and college visits), then tap Clock in. After {m2label(ge)} it’s a late mark.</li>
-        <li><b>Add today’s tasks</b> by {m2label(hm2m(s.planBy))}. Type one and press Enter.</li>
+        <li><b>Check today’s tasks</b> by {m2label(hm2m(s.planBy))}: work HR assigned, requests you accepted{s.selfTasks !== false ? ', plus anything you add yourself' : ''}.</li>
         <li><b>As you work</b>, update each task’s status and tap + on your numbers. Stuck? Tap <b>Stuck on something?</b> to flag a blocker.</li>
         <li><b>Clock out</b> by {m2label(hm2m(s.eodBy))}. You’ll write 2–3 lines on what you did first.</li>
       </ol>
@@ -42,11 +43,11 @@ export function Guide({ autoOpen, s, hr, remote }: { autoOpen: boolean; s: Setti
         <li><b>Home</b>: clock in/out, tasks and numbers for today.</li>
         <li><b>My attendance</b>: your month as a calendar. Tap any day to fix or plan it.</li>
         <li><b>Leave</b>: your balance, and the Apply leave button. HR approves each request.</li>
-        <li><b>Weekly goals</b>: set 3–5 goals on Monday, review them on Friday, and read the senior’s feedback.</li>
-        <li><b>Team</b>: who’s working right now, the attendance sheet and everyone’s weekly reviews.</li>
+        <li><b>Weekly goals</b>: the targets HR set for you. Update progress, write a Friday self-review and read the feedback.</li>
+        <li><b>Requests</b>: ask a teammate for something you need, and accept or decline what others ask of you.</li>
       </ul>
       <h3>Good to know</h3><ul>
-        <li>The whole team can see each other’s day (check-ins, tasks, goals). Your personal details are visible only to you and HR.</li>
+        <li>Your attendance, tasks, goals and personal details are visible only to you and HR.</li>
         <li>{s.latesPerHalfDay} late marks in a month = half a day of leave cut. Apply leave at least a day ahead so it counts as planned.</li>
       </ul>
       <div className="row end gap">

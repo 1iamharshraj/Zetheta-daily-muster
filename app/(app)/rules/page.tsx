@@ -27,7 +27,7 @@ export default async function RulesPage() {
           </ul></div>
           <div><h3>2. The daily routine (under 2 minutes)</h3><ol>
             <li>Clock in when you start: Office, Work from home, Remote or Meeting / Event.</li>
-            <li>Add today’s tasks by <b>{m2label(hm2m(s.planBy))}</b>. Unfinished tasks from your last day can be carried over in one tap.</li>
+            <li>Check today’s tasks by <b>{m2label(hm2m(s.planBy))}</b>: work assigned by HR and requests you accepted{s.selfTasks !== false ? ', plus your own' : ''}. Unfinished tasks carry over to your next day.</li>
             <li>Keep each task’s status up to date and update your numbers (calls, demos, MoUs…) during the day.</li>
             <li>Raise blockers as soon as they come up.</li>
             <li>Write your end-of-day summary and clock out by <b>{m2label(hm2m(s.eodBy))}</b>.</li>
@@ -52,8 +52,10 @@ export default async function RulesPage() {
             <li>Changes to past days need a reason. HR reviews each one and can reject it, which restores what was there before.</li>
           </ul></div>
           <div><h3>6. Weekly targets</h3><ul>
-            <li>Set 3–5 targets every Monday by noon. Targets linked to daily numbers update themselves.</li>
-            <li>Write a short self-review on Friday. The senior reviews each week and leaves feedback you can see.</li>
+            <li>HR sets your 3–5 targets for each week. Targets linked to daily numbers update themselves; update the others as you go.</li>
+            <li>Write a short self-review on Friday. HR reviews each week and leaves feedback you can see.</li>
+            <li>Need something from a colleague? Send a request from the Requests page. Accept or decline requests sent to you promptly; accepted ones join your task list.</li>
+            <li>Your attendance, tasks and goals are visible only to you and HR.</li>
           </ul></div>
           <div><h3>7. Part-time members</h3><ul>
             <li>Clock in on the days you work and fill tasks and the summary. Late-mark and leave rules don’t apply.</li>

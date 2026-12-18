@@ -9,6 +9,8 @@ export type Settings = {
   /** 'YYYY-MM-DD' */
   gamesdays: string[];
   reminders: { email: boolean; push: boolean };
+  /** Employees may add their own daily tasks (besides assigned and requested work). */
+  selfTasks: boolean;
 };
 
 export const DEFAULTS: Settings = {
@@ -18,6 +20,7 @@ export const DEFAULTS: Settings = {
   leaveYearStartMonth: 4, goLive: '2026-11-16', lateAppliesToWfh: true,
   workdays: [1, 2, 3, 4, 5], holidays: [], gamesdays: [],
   reminders: { email: true, push: true },
+  selfTasks: true,
 };
 
 export const withDefaults = (v: Partial<Settings> | null | undefined): Settings => ({ ...DEFAULTS, ...(v || {}) });

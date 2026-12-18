@@ -54,6 +54,7 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
     leaveYearStartMonth: n('leaveYearStartMonth', 1, 12), goLive, lateAppliesToWfh: !!v.lateAppliesToWfh,
     workdays: [...new Set(workdays)].sort(), holidays: hol.out!, gamesdays: gms.out!,
     reminders: { email: !!v.remindEmail, push: !!v.remindPush },
+    selfTasks: v.selfTasks !== false,
   };
   await setConfig('settings', s);
   await audit(me.id, 'settings.save', null, { before: prev, after: s });
