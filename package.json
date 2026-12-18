@@ -12,7 +12,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "roster": "tsx scripts/roster.ts",
-    "test:e2e": "node e2e/run.mjs"
+    "test:e2e": "node e2e/run.mjs",
+    "reset": "tsx scripts/reset.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
