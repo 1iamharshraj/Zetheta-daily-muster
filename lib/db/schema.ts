@@ -47,6 +47,8 @@ export type Task = {
   id: string; text: string; status: TaskStatus; carried?: boolean;
   /** Set when HR/superadmin assigned the task. The employee can update its status but not delete it. */
   assignedBy?: number; assignedByName?: string; assignedAt?: string;
+  /** Set when the task came from a teammate's request that this person accepted. */
+  requestId?: number; requestedByName?: string;
 };
 export type Mode = 'office' | 'wfh' | 'remote' | 'meeting';
 export type LateStatus = 'none' | 'late' | 'severe' | 'exempt';
@@ -77,6 +79,24 @@ export const dayLogs = pgTable('day_logs', {
   edit: jsonb('edit').$type<DayEdit | null>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.personId, t.date] }), index('day_logs_date_idx').on(t.date)]);
+
+export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+/** A teammate asking someone for a piece of work. Accepting puts it on the recipient's task list. */
+export const taskRequests = pgTable('task_requests', {
+  id: serial('id').primaryKey(),
+  fromId: integer('from_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  toId: integer('to_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  note: text('note').notNull().default(''),
+  wantedBy: date('wanted_by', { mode: 'string' }).notNull(),
+  status: text('status').$type<RequestStatus>().notNull().default('pending'),
+  reply: text('reply'),
+  taskDate: date('task_date', { mode: 'string' }),
+  taskId: text('task_id'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'string' }),
+}, (t) => [index('task_requests_to_idx').on(t.toId, t.status), index('task_requests_from_idx').on(t.fromId)]);
 
 export type LeaveKind = 'casual' | 'earned' | 'lwp';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';

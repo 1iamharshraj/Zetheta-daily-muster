@@ -1,6 +1,8 @@
 import { requireUser } from '@/lib/auth';
 import { dbNow, getSettings, getHr, loadDays, getWeeks } from '@/lib/data';
 import { carryCandidates } from '@/lib/day';
+import { and, eq, sql } from 'drizzle-orm';
+import { db, t } from '@/lib/db';
 import { monthSummary, yearSummary, weekSummary, tPct, tDone, gameSet, holidaySet, isWorkday, leaveYearStart, liveLeave } from '@/lib/rules';
 import { keyOf, monday, monthOf, addD, minsOf } from '@/lib/time';
 import { shortName } from '@/lib/names';
@@ -58,6 +60,8 @@ export default async function HomePage() {
         },
         coming: coming.slice(0, 4),
         profilePct: profilePct(hr?.personal, !!me.photo, me.fullName).pct,
+        selfTasks: s.selfTasks !== false,
+        requestsWaiting: +(await db.select({ n: sql<string>`count(*)` }).from(t.taskRequests).where(and(eq(t.taskRequests.toId, me.id), eq(t.taskRequests.status, 'pending'))))[0].n,
       }}
     />
   );

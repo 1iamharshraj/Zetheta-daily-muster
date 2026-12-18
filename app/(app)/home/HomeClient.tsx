@@ -26,6 +26,8 @@ type D = {
   glance: { totalMarks: number; halfDays: number; balance: number; cl: number; el: number; lwp: number; office: number; worked: number; hours: number };
   coming: { k: string; name: string; sub: string }[];
   profilePct: number;
+  selfTasks: boolean;
+  requestsWaiting: number;
 };
 
 const fTS = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
@@ -95,6 +97,9 @@ export function HomeClient({ d }: { d: D }) {
           <span className="chip">{fmtLong(today)}{d.tag ? ' · ' + d.tag : ''}</span>
           <HeroArt hr={hr} />
         </section>
+        {d.requestsWaiting > 0 && (
+          <Link className="homeband" href="/requests#incoming"><span>{d.requestsWaiting} teammate request{d.requestsWaiting > 1 ? 's' : ''} waiting for your answer</span><span>Review →</span></Link>
+        )}
         <div className="quick">
           <Link className="qa" href="/attendance"><Icon n="cal" /><span>My attendance</span></Link>
           <a className="qa" href="#" onClick={(e) => { e.preventDefault(); setLeave(true); }}><Icon n="leave" /><span>Apply leave</span></a>
@@ -239,19 +244,19 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
           {plan.map((x, j) => (
             <div key={x.id} className={'trow s-' + x.status}>
               <span className="tn">{j + 1}</span>
-              <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}</span>
+              <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}</span>
               <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => run(() => setTaskStatus(x.id, e.target.value as TaskStatus))}>
                 {(Object.keys(TSTAT) as TaskStatus[]).map((k) => <option key={k} value={k}>{TSTAT[k].l}</option>)}
               </select>
-              {x.assignedBy ? <span className="x" aria-hidden="true" title="Assigned by HR, so it can’t be removed" /> : <button className="x" onClick={() => run(() => deleteTask(x.id))} aria-label={`Remove task ${j + 1}`}>×</button>}
+              {x.assignedBy || x.requestId ? <span className="x" aria-hidden="true" title={x.assignedBy ? 'Assigned by HR, so it can’t be removed' : 'You accepted this request, so it stays on your list'} /> : <button className="x" onClick={() => run(() => deleteTask(x.id))} aria-label={`Remove task ${j + 1}`}>×</button>}
             </div>
           ))}
         </div>
-      </>) : <p className="hint">What will you work on today? Add each task below, then keep its status up to date through the day.</p>}
-      <div className="add">
+      </>) : <p className="hint">{d.selfTasks ? 'What will you work on today? Add each task below, then keep its status up to date through the day.' : 'Your tasks come from HR and from requests you accept. Nothing assigned for today yet.'}</p>}
+      {d.selfTasks && <div className="add">
         <input id="newtask" type="text" maxLength={200} placeholder="Type a task and press Enter" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <button className="btn primary" onClick={add} disabled={pending}>Add task</button>
-      </div>
+      </div>}
       {d.carry.count > 0 && !plan.some((x) => x.carried) && (
         <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => run(carryOver)}>+ Bring {d.carry.count} open task{d.carry.count > 1 ? 's' : ''} from {fmtShort(d.carry.from!)}</button>
       )}
@@ -291,13 +296,12 @@ function GoalsMini({ d }: { d: D }) {
   const g = d.goals;
   return (
     <section className="card">
-      <div className="sec-h"><h3>This week’s goals</h3><Link className="btn sm" href="/goals">{g.items.length ? 'Open goals' : 'Set goals'}</Link></div>
+      <div className="sec-h"><h3>This week’s goals</h3><Link className="btn sm" href="/goals">Open goals</Link></div>
       {g.items.length ? (<>
         <div className="pctrow"><span className="pct">{g.pct}%</span><span className="muted">achieved so far</span></div>
         {g.items.map((x, i) => (<div key={i}><div className="kv"><span>{x.text}</span><span>{x.done}/{x.goal}</span></div><Bar v={Math.min(x.done, x.goal)} max={x.goal} /></div>))}
       </>) : (<>
-        <p className="hint">No goals for this week yet. Set 3–5; the ones linked to your numbers update by themselves.</p>
-        <Link className="btn primary" href="/goals">Set this week’s goals</Link>
+        <p className="hint">HR hasn’t set your targets for this week yet.</p>
       </>)}
       {g.comment && <div className="quote"><b>Senior:</b> {g.comment}</div>}
     </section>

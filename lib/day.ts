@@ -8,7 +8,13 @@ import type { Task } from './db/schema';
 export const carryTask = (x: Task): Task => ({
   id: Math.random().toString(36).slice(2, 9), text: x.text, status: x.status, carried: true,
   ...(x.assignedBy ? { assignedBy: x.assignedBy, assignedByName: x.assignedByName, assignedAt: x.assignedAt } : {}),
+  ...(x.requestId ? { requestId: x.requestId, requestedByName: x.requestedByName } : {}),
 });
+
+/** After carrying tasks to a new day, point their requests at the new copy so requesters see live status. */
+export async function relinkRequests(date: string, tasks: Task[]) {
+  for (const x of tasks) if (x.requestId) await db.update(t.taskRequests).set({ taskDate: date, taskId: x.id }).where(eq(t.taskRequests.id, x.requestId));
+}
 
 export type DayPatch = Partial<Omit<typeof t.dayLogs.$inferInsert, 'personId' | 'date'>>;
 

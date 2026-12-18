@@ -15,6 +15,13 @@
       "when": 1794696534825,
       "tag": "0001_superadmin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797621683978,
+      "tag": "0002_task_requests",
+      "breakpoints": true
     }
   ]
 }

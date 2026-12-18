@@ -4,7 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionUser } from '@/lib/auth';
 import { dbNow, getSettings } from '@/lib/data';
-import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTask } from '@/lib/day';
+import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTask, relinkRequests } from '@/lib/day';
 import { computeLate, isWorkday } from '@/lib/rules';
 import { keyOf, tLabel, isoAt, hm2m, minsOf, addD, addMonth, monthOf, fmtShort } from '@/lib/time';
 import { METRICS } from '@/lib/constants';
@@ -41,6 +41,7 @@ export async function clockIn(mode: Mode, note: string): Promise<R> {
     plan = cf.items.map(carryTask);
   }
   await upsertDay(me.id, today, { mode, checkInAt: nowIso, checkInSrc: 'server', meetingNote: mode === 'meeting' ? note : null, plan, intent: null, ...late });
+  await relinkRequests(today, plan);
   refresh();
   const lateMsg = late.lateStatus === 'severe' ? ` That’s ${late.lateMins} min late: half a day is cut.` : late.lateStatus === 'late' ? ` That’s ${late.lateMins} min late: a late mark.` : '';
   return { ok: `Clocked in at ${tLabel(now.toISOString())}.${lateMsg} Next: add today’s tasks.` };
@@ -78,6 +79,7 @@ async function editPlan(fn: (plan: Task[]) => Task[]) {
 }
 
 export async function addTask(text: string): Promise<R> {
+  if ((await getSettings()).selfTasks === false) return { error: 'Tasks come from HR and accepted requests. Ask HR if you need something added.' };
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Type the task first.' };
   await editPlan((p) => (p.length >= 30 ? p : [...p, { id: rid(), text, status: 'todo' }]));
@@ -92,6 +94,7 @@ export async function deleteTask(id: string): Promise<R> {
   const { me, today } = await ctx();
   const t = (await getDay(me.id, today))?.plan.find((x) => x.id === id);
   if (t?.assignedBy) return { error: `This task was assigned by ${t.assignedByName || 'HR'}. Mark its status instead, or ask them to withdraw it.` };
+  if (t?.requestId) return { error: `You accepted this from ${t.requestedByName || 'a teammate'}. Mark its status instead.` };
   await editPlan((p) => p.filter((x) => x.id !== id));
   return {};
 }
@@ -99,7 +102,9 @@ export async function carryOver(): Promise<R> {
   const { me, today } = await ctx();
   const cf = await carryCandidates(me.id, today);
   if (!cf.items.length) return { error: 'Nothing to carry over.' };
-  await editPlan((p) => [...p, ...cf.items.map(carryTask)]);
+  const moved = cf.items.map(carryTask);
+  await editPlan((p) => [...p, ...moved]);
+  await relinkRequests(today, moved);
   return { ok: `Brought ${cf.items.length} open task${cf.items.length > 1 ? 's' : ''} from ${fmtShort(cf.from!)}.` };
 }
 
