@@ -1,4 +1,4 @@
-import { requireUser } from '@/lib/auth';
+import { requireHr } from '@/lib/auth';
 import { dbNow, getSettings, loadDays, team, getPeople } from '@/lib/data';
 import { dayInfo, isWorkday, liveLeave } from '@/lib/rules';
 import { addD, keyOf, minsOf, hm2m, fmtShort, tLabel } from '@/lib/time';
@@ -8,7 +8,7 @@ import { Topbar, AutoRefresh } from '@/components/Shell';
 import { TeamClient, type PulseRow, type Attn } from './TeamClient';
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
-  const me = await requireUser();
+  const me = await requireHr();
   const [now, s, ppl, all] = await Promise.all([dbNow(), getSettings(), team(), getPeople()]);
   const today = keyOf(now), nowM = minsOf(now), hr = me.sessionRole === 'hr';
   const sp = await searchParams;

@@ -17,14 +17,15 @@ export type DayState = 'none' | 'in' | 'out' | 'leave';
 type Link_ = { h: string; l: string; i: IconName };
 type Group = { g: string; items: Link_[] };
 const groups = (hr: boolean): Group[] => [
-  { g: 'My space', items: [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'My attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/goals', l: 'Weekly goals', i: 'goal' }] },
-  { g: 'Team', items: [{ h: '/team', l: 'Team overview', i: 'pulse' }, { h: '/sheet', l: 'Attendance sheet', i: 'table' }, { h: '/reviews', l: 'Weekly reviews', i: 'chat' }] },
+  { g: 'My space', items: [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'My attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/goals', l: 'Weekly goals', i: 'goal' }, { h: '/requests', l: 'Requests', i: 'chat' }] },
+  // Other people's attendance, sheets and reviews are for HR/superadmins only.
+  ...(hr ? [{ g: 'Team', items: [{ h: '/team', l: 'Team overview', i: 'pulse' as IconName }, { h: '/sheet', l: 'Attendance sheet', i: 'table' as IconName }, { h: '/reviews', l: 'Weekly reviews', i: 'goal' as IconName }] }] : []),
   ...(hr ? [{ g: 'HR', items: [{ h: '/hr', l: 'HR desk', i: 'flag' as IconName }, { h: '/hr/records', l: 'Employee records', i: 'folder' as IconName }, { h: '/hr/compliance', l: 'Compliance', i: 'shield' as IconName }, { h: '/hr/settings', l: 'Settings', i: 'gear' as IconName }] }] : []),
   { g: 'More', items: [{ h: '/rules', l: 'Rules', i: 'book' }] },
 ];
 const bnav = (hr: boolean): Link_[] => hr
   ? [{ h: '/home', l: 'Home', i: 'home' }, { h: '/team', l: 'Team', i: 'pulse' }, { h: '/hr', l: 'HR desk', i: 'flag' }, { h: '/sheet', l: 'Sheet', i: 'table' }]
-  : [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'Attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/team', l: 'Team', i: 'pulse' }];
+  : [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'Attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/requests', l: 'Requests', i: 'chat' }];
 
 const isCur = (path: string, h: string) => (h === '/hr' ? path === '/hr' : path === h || path.startsWith(h + '/'));
 const STATE: Record<DayState, [string, string]> = { none: ['Not in', 'warn'], in: ['In', 'ok'], out: ['Done', 'mute'], leave: ['Leave', 'info'] };
@@ -43,13 +44,14 @@ function MeCard({ me, path }: { me: ShellMe; path: string }) {
   );
 }
 
-function NavLinks({ items, path, state, hrCount }: { items: Link_[]; path: string; state: DayState; hrCount: number }) {
+function NavLinks({ items, path, state, hrCount, reqCount }: { items: Link_[]; path: string; state: DayState; hrCount: number; reqCount: number }) {
   return (
     <>{items.map((x) => (
       <Link key={x.h} className="nv" href={x.h} aria-current={isCur(path, x.h) ? 'page' : undefined}>
         <Icon n={x.i} /><span>{x.l}</span>
         {x.h === '/home' && <span className={'nd ' + STATE[state][1]} title={`Today: ${STATE[state][0]}`}>{STATE[state][0]}</span>}
         {x.h === '/hr' && hrCount > 0 && <span className="nb" title={`${hrCount} waiting for HR`}>{hrCount > 99 ? '99+' : hrCount}</span>}
+        {x.h === '/requests' && reqCount > 0 && <span className="nb" title={`${reqCount} request${reqCount > 1 ? 's' : ''} waiting for your answer`}>{reqCount}</span>}
       </Link>
     ))}</>
   );
@@ -67,7 +69,7 @@ function Foot({ me, theme }: { me: ShellMe; theme: Theme }) {
   );
 }
 
-export function Shell({ me, state = 'none', hrCount = 0, theme = 'system', children }: { me: ShellMe; state?: DayState; hrCount?: number; theme?: Theme; children: React.ReactNode }) {
+export function Shell({ me, state = 'none', hrCount = 0, reqCount = 0, theme = 'system', children }: { me: ShellMe; state?: DayState; hrCount?: number; reqCount?: number; theme?: Theme; children: React.ReactNode }) {
   const path = usePathname();
   const [more, setMore] = useState(false);
   const hr = me.role === 'hr';
@@ -79,7 +81,7 @@ export function Shell({ me, state = 'none', hrCount = 0, theme = 'system', child
         <MeCard me={me} path={path} />
         <nav className="sb-nav">
           {gs.map((g) => (
-            <div key={g.g} className="sb-grp"><div className="ng">{g.g}</div><NavLinks items={g.items} path={path} state={state} hrCount={hrCount} /></div>
+            <div key={g.g} className="sb-grp"><div className="ng">{g.g}</div><NavLinks items={g.items} path={path} state={state} hrCount={hrCount} reqCount={reqCount} /></div>
           ))}
         </nav>
         <Foot me={me} theme={theme} />
@@ -90,6 +92,7 @@ export function Shell({ me, state = 'none', hrCount = 0, theme = 'system', child
           <Link key={x.h} href={x.h} aria-current={isCur(path, x.h) ? 'page' : undefined}>
             <Icon n={x.i} /><span>{x.l}</span>
             {x.h === '/hr' && hrCount > 0 && <span className="nb">{hrCount}</span>}
+            {x.h === '/requests' && reqCount > 0 && <span className="nb">{reqCount}</span>}
           </Link>
         ))}
         <a href="#" onClick={(e) => { e.preventDefault(); setMore(true); }}><Icon n="menu" /><span>More</span></a>
@@ -98,7 +101,7 @@ export function Shell({ me, state = 'none', hrCount = 0, theme = 'system', child
         <Modal title="Menu" onClose={() => setMore(false)}>
           <nav className="mmenu" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setMore(false); }}>
             <MeCard me={me} path={path} />
-            {gs.map((g) => <div key={g.g} className="sb-grp"><div className="ng">{g.g}</div><NavLinks items={g.items} path={path} state={state} hrCount={hrCount} /></div>)}
+            {gs.map((g) => <div key={g.g} className="sb-grp"><div className="ng">{g.g}</div><NavLinks items={g.items} path={path} state={state} hrCount={hrCount} reqCount={reqCount} /></div>)}
             <Foot me={me} theme={theme} />
           </nav>
         </Modal>

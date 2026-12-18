@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireUser } from '@/lib/auth';
+import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople, getHr, getWeeks, getAssigned } from '@/lib/data';
 import { AssignTask, AssignedList } from '@/components/AssignTask';
 import { monthSummary, yearSummary, weekSummary, leaveYearStart, tPct, tDone, leavePlanned } from '@/lib/rules';
@@ -13,7 +13,7 @@ import { AttendanceView } from '@/components/AttendanceView';
 import { DayDetail } from './DayDetail';
 
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string }> }) {
-  const me = await requireUser();
+  const me = await requireHr();
   const { id } = await params;
   const p = (await getPeople()).find((x) => x.id === +id && x.status !== 'pending');
   if (!p) notFound();

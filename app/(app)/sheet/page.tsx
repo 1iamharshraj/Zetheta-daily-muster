@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireUser } from '@/lib/auth';
+import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople } from '@/lib/data';
 import { monthSummary } from '@/lib/rules';
 import { addMonth, dim, dow, fmtMonth, fmtShort, hmOf, kd, monthOf, num } from '@/lib/time';
@@ -10,7 +10,7 @@ import { Icon } from '@/components/Icon';
 import { CopyButton } from '@/components/CopyButton';
 
 export default async function SheetPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const me = await requireUser();
+  const me = await requireHr();
   const [today, s, all] = await Promise.all([getToday(), getSettings(), getPeople()]);
   const sp = await searchParams;
   const cur = monthOf(today);
