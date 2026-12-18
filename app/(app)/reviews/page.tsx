@@ -1,20 +1,22 @@
 import Link from 'next/link';
-import { requireUser } from '@/lib/auth';
+import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, team, getWeeks } from '@/lib/data';
 import { weekSummary, tPct, tDone } from '@/lib/rules';
 import { addD, fmtShort, monday } from '@/lib/time';
 import { shortName } from '@/lib/names';
 import { SENIOR } from '@/lib/constants';
 import { Topbar } from '@/components/Shell';
-import { Bar, Chip } from '@/components/ui';
+import { Chip } from '@/components/ui';
 import { FeedbackBox } from './FeedbackBox';
+import { TargetEditor } from './TargetEditor';
 
 export default async function ReviewsPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
-  const me = await requireUser();
+  const me = await requireHr();
   const [today, s, ppl] = await Promise.all([getToday(), getSettings(), team()]);
   const sp = await searchParams;
   const tw = monday(today);
-  const w = sp.w && /^\d{4}-\d{2}-\d{2}$/.test(sp.w) && monday(sp.w) <= tw ? monday(sp.w) : tw;
+  // HR can plan up to 4 weeks ahead.
+  const w = sp.w && /^\d{4}-\d{2}-\d{2}$/.test(sp.w) && monday(sp.w) <= addD(tw, 28) ? monday(sp.w) : tw;
   const ids = ppl.map((p) => p.id);
   const [daysMap, weeks] = await Promise.all([loadDays(ids, w, addD(w, 6)), getWeeks(ids, w)]);
   const hr = me.sessionRole === 'hr';
@@ -26,10 +28,10 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
           <div className="row gap">
             <Link className="btn sm" href={`/reviews?w=${addD(w, -7)}`}>← Previous</Link>
             <Link className="btn sm" href="/reviews">This week</Link>
-            {w >= tw ? <button className="btn sm" disabled>Next →</button> : <Link className="btn sm" href={`/reviews?w=${addD(w, 7)}`}>Next →</Link>}
+            {w >= addD(tw, 28) ? <button className="btn sm" disabled>Next →</button> : <Link className="btn sm" href={`/reviews?w=${addD(w, 7)}`}>Next →</Link>}
           </div>
         </div>
-        <p className="hint">{hr ? 'Pick a status and write feedback for each person.' : 'Everyone’s weekly goals and progress.'} They see it on their Weekly goals page.</p>
+        <p className="hint">Set each person’s targets for the week (you can plan up to 4 weeks ahead), then pick a status and write feedback on Friday. They see it all on their Weekly goals page.</p>
         <div className="grid">{ppl.map((p) => {
           const doc = weeks.get(p.id), wk = weekSummary(s, p, daysMap.get(p.id)!, w, today), tg = doc?.targets || [], pct = tPct(tg, wk), name = shortName(p.fullName);
           return (
@@ -37,8 +39,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
               <header className="pc-h"><Link className="pname" href={`/team/${p.id}`}>{name}</Link><span className="role">{p.role}</span></header>
               <div className="row between"><span className="pct">{pct == null ? '—' : pct + '%'}</span>
                 <span className="count">{p.type === 'hybrid' ? `office ${wk.office}/${s.officeDaysPerWeek} · ` : ''}{Math.round(wk.hours)}h</span></div>
-              {tg.length ? tg.map((x) => { const d = tDone(x, wk), g = Math.max(1, +x.goal || 1); return <div key={x.id}><div className="kv"><span>{x.text}</span><span>{d}/{g}</span></div><Bar v={Math.min(d, g)} max={g} /></div>; })
-                : <p className="note">No targets set this week.</p>}
+              <TargetEditor personId={p.id} name={name} w={w} metrics={p.metrics} targets={tg.map((x) => ({ id: x.id, text: x.text, metric: x.metric, goal: x.goal, cur: tDone(x, wk) }))} />
               {doc?.selfReview && <div className="quote">{doc.selfReview}</div>}
               {hr ? <FeedbackBox personId={p.id} name={name} w={w} status={doc?.seniorStatus || null} comment={doc?.seniorComment || ''} />
                 : (doc?.seniorStatus || doc?.seniorComment) && (<>

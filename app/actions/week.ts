@@ -21,31 +21,39 @@ async function getTargets(personId: number, monday: string) {
   return r[0]?.targets || [];
 }
 
-export async function addTarget(monday: string, text: string, metric: string | null, goal: number): Promise<R> {
-  const me = await actionUser();
+/** WK-2 (changed): weekly targets are set by HR/superadmins, not by the employee. */
+export async function addTarget(personId: number, monday: string, text: string, metric: string | null, goal: number): Promise<R> {
+  const me = await actionHr();
   if (!isMon(monday)) return { error: 'Pick a week.' };
   text = String(text || '').trim().slice(0, 160);
   if (!text) return { error: 'Describe the target first.' };
-  if (metric && (!METRICS[metric] || !me.metrics.includes(metric))) metric = null;
-  const tg = await getTargets(me.id, monday);
+  const p = (await db.select().from(t.people).where(eq(t.people.id, personId)).limit(1))[0];
+  if (!p) return { error: 'Person not found.' };
+  if (metric && (!METRICS[metric] || !p.metrics.includes(metric))) metric = null;
+  const tg = await getTargets(personId, monday);
   if (tg.length >= 8) return { error: 'Keep it to 3–5 targets a week.' };
   tg.push({ id: rid(), text, metric: metric || null, goal: Math.max(1, Math.floor(+goal || 1)), done: 0 });
-  await upsertWeek(me.id, monday, { targets: tg });
+  await upsertWeek(personId, monday, { targets: tg });
+  await audit(me.id, 'week.target.add', personId, { monday, text, metric, goal });
+  if (tg.length === 1) await notifyPerson(personId, 'Your weekly targets are set', text, '/goals');
   refresh();
   return {};
 }
 
-export async function stepTarget(monday: string, id: string, d: number): Promise<R> {
-  const me = await actionUser();
-  const tg: Target[] = (await getTargets(me.id, monday)).map((x) => (x.id === id ? { ...x, done: Math.max(0, (+x.done || 0) + (d > 0 ? 1 : -1)) } : x));
-  await upsertWeek(me.id, monday, { targets: tg });
+export async function deleteTarget(personId: number, monday: string, id: string): Promise<R> {
+  const me = await actionHr();
+  await upsertWeek(personId, monday, { targets: (await getTargets(personId, monday)).filter((x) => x.id !== id) });
+  await audit(me.id, 'week.target.remove', personId, { monday, id });
   refresh();
   return {};
 }
 
-export async function deleteTarget(monday: string, id: string): Promise<R> {
-  const me = await actionUser();
-  await upsertWeek(me.id, monday, { targets: (await getTargets(me.id, monday)).filter((x) => x.id !== id) });
+/** Progress on a manual target: the employee themselves, or HR. */
+export async function stepTarget(monday: string, id: string, d: number, personId?: number): Promise<R> {
+  const me = personId && personId !== (await actionUser()).id ? await actionHr() : await actionUser();
+  const pid = personId || me.id;
+  const tg: Target[] = (await getTargets(pid, monday)).map((x) => (x.id === id ? { ...x, done: Math.max(0, (+x.done || 0) + (d > 0 ? 1 : -1)) } : x));
+  await upsertWeek(pid, monday, { targets: tg });
   refresh();
   return {};
 }

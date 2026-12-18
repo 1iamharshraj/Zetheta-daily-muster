@@ -16,7 +16,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const targets = (doc?.targets || []).map((x) => ({ ...x, cur: tDone(x, wk) }));
   return (
     <>
-      <Topbar title="Weekly goals"><a className="btn primary sm" href="#tg-text">+ Add a goal</a></Topbar>
+      <Topbar title="Weekly goals" />
       <main id="app" className="anim">
         <GoalsClient
           w={w} thisWeek={monday(today)} type={me.type} metrics={me.metrics} s={s}

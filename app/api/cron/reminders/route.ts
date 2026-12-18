@@ -39,8 +39,6 @@ export async function GET(req: NextRequest) {
       due.push(['plan', 'Add today’s tasks', `Plan your day: tasks were due by ${m2label(planBy)}.`, '/home#sec-tasks']);
     if (rec?.checkInAt && !rec.checkOutAt && m >= eodBy && m < eodBy + 180)
       due.push(['eod', 'Write your summary and clock out', `It’s past ${m2label(eodBy)}. Add 2–3 lines on your day and clock out.`, '/home']);
-    if (dow(k) === 1 && !full && m >= start + 60 && !(wk?.targets || []).length)
-      due.push(['targets', 'Set this week’s targets', 'Add 3–5 targets for the week by noon.', '/goals']);
     if (dow(k) === 5 && !full && m >= eodBy - 120 && !wk?.selfReview)
       due.push(['review', 'Friday self-review', 'Two lines: what went well, what slipped, what you need.', '/goals']);
 
@@ -49,6 +47,18 @@ export async function GET(req: NextRequest) {
       if (!ins.length) continue;
       await deliver(p, title, body, url, { email: s.reminders?.email !== false, push: s.reminders?.push !== false });
       sent.push(`${p.empNo}:${kind}`);
+    }
+  }
+  // Monday: remind HR whose targets are still missing (targets are set by HR now).
+  if (dow(k) === 1 && m >= start + 60) {
+    const missing = ppl.filter((p) => !(weeks.get(p.id)?.targets || []).length).map((p) => shortName(p.fullName));
+    if (missing.length) {
+      for (const h of ppl.filter((p) => p.isHr)) {
+        const ins = await db.insert(t.reminderLog).values({ personId: h.id, date: k, kind: 'targets-hr' }).onConflictDoNothing().returning();
+        if (!ins.length) continue;
+        await deliver(h, 'Weekly targets still to set', `${missing.length} people have no targets this week: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}`, '/reviews', { email: s.reminders?.email !== false, push: s.reminders?.push !== false });
+        sent.push(`${h.empNo}:targets-hr`);
+      }
     }
   }
   return NextResponse.json({ at: now.toISOString(), sent });
