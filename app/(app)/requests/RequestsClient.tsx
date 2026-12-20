@@ -27,14 +27,14 @@ function Incoming({ r, today }: { r: Req; today: string }) {
   const [reply, setReply] = useState('');
   const { run, pending } = useAction();
   return (
-    <li className="req">
-      <div className="req-main">
+    <li className="rq">
+      <div className="rq-main">
         <b>{r.text}</b>
         <small className="muted">from {r.from} · wanted by {when(r.wantedBy, today)}{r.wantedBy < today && r.status === 'pending' ? ' (overdue)' : ''}</small>
         {r.note && <div className="quote">{r.note}</div>}
         {r.reply && <small className="muted">Your reply: {r.reply}</small>}
       </div>
-      <div className="req-act">
+      <div className="rq-act">
         {r.status === 'pending' ? (declining ? (
           <div className="row gap wrap">
             <input type="text" maxLength={300} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Why? e.g. Fully booked this week" aria-label="Reason for declining" autoFocus />
@@ -55,13 +55,13 @@ function Incoming({ r, today }: { r: Req; today: string }) {
 function Outgoing({ r, today }: { r: Req; today: string }) {
   const { run, pending } = useAction();
   return (
-    <li className="req">
-      <div className="req-main">
+    <li className="rq">
+      <div className="rq-main">
         <b>{r.text}</b>
         <small className="muted">to {r.to} · wanted by {when(r.wantedBy, today)}{r.taskDate ? ` · on their list for ${when(r.taskDate, today)}` : ''}</small>
         {r.reply && <small className="muted">{r.to}: {r.reply}</small>}
       </div>
-      <div className="req-act row gap">
+      <div className="rq-act row gap">
         <StatusChip r={r} />
         {r.status === 'pending' && <button className="link" disabled={pending} onClick={() => run(() => cancelRequest(r.id))}>Withdraw</button>}
       </div>

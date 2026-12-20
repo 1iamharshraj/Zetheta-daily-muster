@@ -6,7 +6,7 @@ import { getHr, getSettings, today as getToday } from '@/lib/data';
 import { getDay, liveLeaveOn } from '@/lib/day';
 import { profilePct } from '@/lib/profile';
 import { shortName } from '@/lib/names';
-import { asTheme, THEME_COOKIE } from '@/lib/theme';
+import { asTheme, SIDE_COOKIE, THEME_COOKIE } from '@/lib/theme';
 import { Shell, type DayState } from '@/components/Shell';
 import { Guide } from '@/components/Guide';
 
@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <Shell
       me={{ name: shortName(me.fullName), empNo: me.empNo, photo: me.photo, role: me.sessionRole, pct, superadmin: me.isSuperadmin }}
       state={state} hrCount={waiting ? +waiting.rows[0].n : 0} reqCount={+reqs.rows[0].n} theme={asTheme(jar.get(THEME_COOKIE)?.value)}
+      rail={jar.get(SIDE_COOKIE)?.value === 'rail'}
     >
       {children}
       <Guide autoOpen={!me.guideSeen} s={s} hr={hrView} remote={me.type === 'remote'} />

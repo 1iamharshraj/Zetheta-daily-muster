@@ -8,7 +8,7 @@ import { signOut } from '@/app/actions/auth';
 import { TZ } from '@/lib/time';
 import { openGuide } from './Guide';
 import { ThemeSwitch } from './ThemeSwitch';
-import type { Theme } from '@/lib/theme';
+import { SIDE_COOKIE, type Theme } from '@/lib/theme';
 
 export type ShellMe = { name: string; empNo: string; photo: string | null; role: 'employee' | 'hr'; pct: number; superadmin?: boolean };
 const roleLabel = (me: ShellMe) => (me.role === 'hr' ? (me.superadmin ? 'Superadmin' : 'HR') : 'Employee');
@@ -47,7 +47,7 @@ function MeCard({ me, path }: { me: ShellMe; path: string }) {
 function NavLinks({ items, path, state, hrCount, reqCount }: { items: Link_[]; path: string; state: DayState; hrCount: number; reqCount: number }) {
   return (
     <>{items.map((x) => (
-      <Link key={x.h} className="nv" href={x.h} aria-current={isCur(path, x.h) ? 'page' : undefined}>
+      <Link key={x.h} className="nv" href={x.h} aria-current={isCur(path, x.h) ? 'page' : undefined} title={x.l}>
         <Icon n={x.i} /><span>{x.l}</span>
         {x.h === '/home' && <span className={'nd ' + STATE[state][1]} title={`Today: ${STATE[state][0]}`}>{STATE[state][0]}</span>}
         {x.h === '/hr' && hrCount > 0 && <span className="nb" title={`${hrCount} waiting for HR`}>{hrCount > 99 ? '99+' : hrCount}</span>}
@@ -69,15 +69,24 @@ function Foot({ me, theme }: { me: ShellMe; theme: Theme }) {
   );
 }
 
-export function Shell({ me, state = 'none', hrCount = 0, reqCount = 0, theme = 'system', children }: { me: ShellMe; state?: DayState; hrCount?: number; reqCount?: number; theme?: Theme; children: React.ReactNode }) {
+export function Shell({ me, state = 'none', hrCount = 0, reqCount = 0, theme = 'system', rail: railInit = false, children }: { me: ShellMe; state?: DayState; hrCount?: number; reqCount?: number; theme?: Theme; rail?: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const [more, setMore] = useState(false);
+  const [rail, setRail] = useState(railInit);
+  const toggleRail = () => {
+    const v = !rail;
+    setRail(v);
+    document.cookie = `${SIDE_COOKIE}=${v ? 'rail' : 'open'}; path=/; max-age=31536000; samesite=lax`;
+  };
   const hr = me.role === 'hr';
   const gs = groups(hr);
   return (
-    <div className="app">
+    <div className={'app' + (rail ? ' rail' : '')}>
       <aside className="side" aria-label="Main menu">
-        <Link href="/home" className="sb-brand"><img className="logo" src="/logo.png" alt="" /><span><b>Daily Muster</b><small>Zetheta Algorithms</small></span></Link>
+        <div className="sb-head">
+          <Link href="/home" className="sb-brand" title="Daily Muster"><img className="logo" src="/logo.png" alt="" /><span><b>Daily Muster</b><small>Zetheta Algorithms</small></span></Link>
+          <button type="button" className="sb-toggle" onClick={toggleRail} aria-expanded={!rail} aria-label={rail ? 'Open the menu' : 'Close the menu'} title={rail ? 'Open the menu' : 'Close the menu'}><Icon n="panel" /></button>
+        </div>
         <MeCard me={me} path={path} />
         <nav className="sb-nav">
           {gs.map((g) => (
