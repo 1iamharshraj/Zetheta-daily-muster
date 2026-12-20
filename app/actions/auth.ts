@@ -6,6 +6,8 @@ import { createSession, destroySession, getMe } from '@/lib/auth';
 import { hashPassword, verifyPassword, totpOk } from '@/lib/crypto';
 import { fmtNo, shortName } from '@/lib/names';
 import { audit } from '@/lib/data';
+import { emailEnabled, notifyHr, sendEmail } from '@/lib/notify';
+import { parseResetToken, resetToken, resetTokenOk } from '@/lib/reset';
 
 type R = { error?: string; ok?: string };
 
@@ -129,6 +131,7 @@ export async function changePassword(_: R | undefined, fd: FormData): Promise<R>
   if (!me.mustChangePassword && !(await verifyPassword(cur, me.passwordHash))) return { error: 'Your current password is wrong.' };
   if (pw.length < 8) return { error: 'Choose a password of at least 8 characters.' };
   await db.update(t.people).set({ passwordHash: await hashPassword(pw), mustChangePassword: false }).where(eq(t.people.id, me.id));
+  await audit(me.id, 'password.change', me.id);
   // End every other session for this person.
   await db.delete(t.sessions).where(and(eq(t.sessions.personId, me.id), sql`${t.sessions.id} <> ${me.sessionId}`));
   if (me.mustChangePassword) redirect('/home');
@@ -138,4 +141,57 @@ export async function changePassword(_: R | undefined, fd: FormData): Promise<R>
 export async function markGuideSeen() {
   const me = await getMe();
   if (me) await db.update(t.people).set({ guideSeen: true }).where(eq(t.people.id, me.id));
+}
+
+/** Looks up an account by email ID or employee code (ZET-012). */
+async function byLogin(id: string) {
+  const code = /^zet[-\s]?(\d{1,4})$/i.exec(id);
+  if (code) return (await db.select().from(t.people).where(eq(t.people.empNo, fmtNo(+code[1]))).limit(1))[0];
+  return emailOk(id) ? byEmail(id) : undefined;
+}
+
+/**
+ * Forgot password. Emails a 30-minute reset link when email is set up, and always tells HR,
+ * who can issue a temporary password. The answer is the same whether or not the account exists.
+ */
+export async function requestReset(_: R | undefined, fd: FormData): Promise<R> {
+  const id = norm(fd.get('email')).toLowerCase();
+  if (!/^zet[-\s]?\d{1,4}$/i.test(id) && !emailOk(id)) return { error: 'Enter your email ID or employee code (e.g. ZET-012).' };
+  const done: R = {
+    ok: emailEnabled()
+      ? 'If that account exists, a reset link is on its way to its email. It works for 30 minutes. HR has been told too, in case the email doesn’t arrive.'
+      : 'HR has been told. They’ll give you a temporary password; you’ll choose a new one when you sign in with it.',
+  };
+  const p = await byLogin(id);
+  if (!p || !p.passwordHash || p.status === 'left') { await slow(); return done; }
+  // One request per person every 10 minutes is plenty.
+  const recent = await db.select({ id: t.auditLog.id }).from(t.auditLog)
+    .where(and(eq(t.auditLog.action, 'password.resetRequest'), eq(t.auditLog.targetId, p.id), sql`${t.auditLog.at} > now() - interval '10 minutes'`)).limit(1);
+  if (recent.length) return done;
+  await audit(null, 'password.resetRequest', p.id, { via: emailEnabled() && p.email ? 'email' : 'hr' });
+  if (emailEnabled() && p.email) {
+    try {
+      await sendEmail(p.email, 'Reset your muster password',
+        `Hi ${shortName(p.fullName)}, someone asked to reset your Zetheta Daily Muster password. Use the button below within 30 minutes to choose a new one. If it wasn’t you, ignore this email.`,
+        `/signin/reset?t=${encodeURIComponent(resetToken(p.id, p.passwordHash))}`);
+    } catch { /* HR is told anyway */ }
+  }
+  await notifyHr('password', 'Password reset requested', `${shortName(p.fullName)} (${p.empNo}) forgot their password. Reset it from Settings → Accounts.`, '/hr/settings#accounts');
+  return done;
+}
+
+/** Sets a new password from an emailed reset link. */
+export async function resetWithToken(_: R | undefined, fd: FormData): Promise<R> {
+  const tok = String(fd.get('t') ?? '');
+  const pw = String(fd.get('password') ?? '');
+  const bad = { error: 'This reset link has expired or was already used. Ask for a new one.' };
+  const pt = parseResetToken(tok);
+  if (!pt) return bad;
+  const p = (await db.select().from(t.people).where(eq(t.people.id, pt.id)).limit(1))[0];
+  if (!p || p.status === 'left' || !resetTokenOk(tok, p.passwordHash)) { await slow(); return bad; }
+  if (pw.length < 8) return { error: 'Choose a password of at least 8 characters.' };
+  await db.update(t.people).set({ passwordHash: await hashPassword(pw), mustChangePassword: false }).where(eq(t.people.id, p.id));
+  await db.delete(t.sessions).where(eq(t.sessions.personId, p.id));
+  await audit(p.id, 'password.reset', p.id);
+  redirect('/signin?reset=1');
 }

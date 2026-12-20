@@ -2,13 +2,16 @@ import Link from 'next/link';
 import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople, getAllHr, getLeaves, getAssigned } from '@/lib/data';
 import { AssignTask, AssignedList } from '@/components/AssignTask';
-import { monthSummary, yearSummary, leaveYearStart, leavePlanned } from '@/lib/rules';
+import { monthSummary, yearSummary, leaveYearStart, leaveYearEnd, leavePlanned } from '@/lib/rules';
 import { addD, monthOf, addMonth, num } from '@/lib/time';
 import { LKIND } from '@/lib/constants';
 import { shortName } from '@/lib/names';
 import { profilePct } from '@/lib/profile';
 import { Topbar } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
+import { db } from '@/lib/db';
+import { sql } from 'drizzle-orm';
+import { PracticeNote } from '@/components/PracticeNote';
 import { HrDeskLists, type LeaveReq, type Absence, type EditRow } from './HrDeskLists';
 
 export default async function HrDesk() {
@@ -17,7 +20,7 @@ export default async function HrDesk() {
   const ppl = all.filter((p) => p.status === 'active');
   const ids = ppl.map((p) => p.id);
   const from = [leaveYearStart(s, today), addD(today, -31)].sort()[0];
-  const [daysMap, lvs, assigned] = await Promise.all([loadDays(ids, from, addD(today, 60)), getLeaves(ids, addD(today, -31), addD(today, 120)), getAssigned(addD(today, -14), addD(today, 90))]);
+  const [daysMap, lvs, assigned] = await Promise.all([loadDays(ids, from, [addD(today, 60), leaveYearEnd(s, today)].sort()[1]), getLeaves(ids, addD(today, -31), addD(today, 120)), getAssigned(addD(today, -14), addD(today, 90))]);
   const byId = new Map(ppl.map((p) => [p.id, p]));
   const nm = (id: number) => shortName(byId.get(id)?.fullName || '');
 
@@ -54,11 +57,20 @@ export default async function HrDesk() {
   absences.sort((a, b) => (a.k > b.k ? -1 : 1));
   edits.sort((a, b) => (a.k > b.k ? -1 : 1));
 
+  // Forgot-password requests from the last week that nobody has dealt with yet.
+  const resets = (await db.execute<{ target_id: number }>(sql`
+    select distinct r.target_id from audit_log r
+    where r.action = 'password.resetRequest' and r.at > now() - interval '7 days'
+      and not exists (select 1 from audit_log x where x.at > r.at and (
+        (x.action = 'account.resetPassword' and x.target_id = r.target_id) or
+        (x.action in ('password.reset', 'password.change') and x.actor_id = r.target_id)))`)).rows
+    .map((r) => byId.get(r.target_id)).filter(Boolean).map((p) => shortName(p!.fullName));
   const pend = all.filter((p) => p.status === 'pending').length;
   const noAppt = ppl.filter((p) => !hrAll.get(p.id)?.job?.apptLetterDate).length;
   const incomplete = ppl.filter((p) => profilePct(hrAll.get(p.id)?.personal, !!p.photo, p.fullName).pct < 100).length;
   const notIn = ppl.filter((p) => !p.hasAccount).length;
   const todo: [number, string, string][] = ([
+    [resets.length, `${resets.length === 1 ? 'person' : 'people'} asked for a password reset (${resets.join(', ')}). Reset under Accounts`, '/hr/settings#accounts'],
     [pend, `new registration${pend === 1 ? '' : 's'} to confirm`, '/hr/settings#pending'],
     [requests.length, `leave request${requests.length === 1 ? '' : 's'} waiting for a decision`, '#requests'],
     [noAppt, `${noAppt === 1 ? 'employee' : 'employees'} without an appointment letter recorded`, '/hr/records'],
@@ -70,6 +82,7 @@ export default async function HrDesk() {
     <>
       <Topbar title="HR desk"><a className="btn primary sm" href="/api/registers/leave"><Icon n="dl" /> Leave register</a></Topbar>
       <main id="app" className="anim">
+        <PracticeNote goLive={s.goLive} today={today} hr />
         <div className="strip">
           <div><b>{onLeave}</b><span>On leave today</span></div>
           <div><b>{upcoming.length}</b><span>Leave in the next 60 days</span></div>
