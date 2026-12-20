@@ -128,8 +128,10 @@ await step('auth', async () => {
   await p.click('button[role=radio]:has-text("HR")'); await p.fill('input[name=password]', 'muster-dev-1'); await p.click('button.btn.primary.xl');
   await p.waitForFunction(() => /HR access/.test(document.querySelector('.err')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   ok('Employee choosing HR is refused', /HR access/.test(await p.textContent('.err')), await p.textContent('.err'));
-  await p.click('.info summary'); ok('(i) button opens the explanation', await p.locator('.info-pop').isVisible());
+  ok('Help panel sits beside the sign-in form (no popover)', (await p.locator('.auth-help').isVisible()) && await p.evaluate(() => { const f = document.querySelector('.auth-card').getBoundingClientRect(), h = document.querySelector('.auth-help').getBoundingClientRect(); return h.left >= f.right - 1; }));
+  ok('"Forgot password?" link is next to the password box', (await p.locator('.auth-card a[href="/signin/forgot"]').count()) === 1);
   await p.click('button.link:has-text("Create your password")');
+  ok('Sign-up: employee code says when to fill it, and help explains each field', /only if HR gave you one/.test(await p.textContent('.auth-card')) && /Employee code/.test(await p.textContent('.auth-help')) && !/\(optional\)/.test(await p.textContent('.auth-card')));
   await p.fill('input[name=email]', 'someone@yahoo.com'); await p.fill('input[name=name]', 'Yahoo Person'); await p.fill('input[name=password]', 'longenough1'); await p.click('button.btn.primary.xl');
   await p.waitForSelector('.err'); ok('Registration from a non-allowed domain is refused', /zetheta\.com|Gmail/.test(await p.textContent('.err')), await p.textContent('.err'));
   await p.fill('input[name=email]', 'puneet@example.com'); await p.fill('input[name=password]', 'longenough1'); await p.click('button.btn.primary.xl');
@@ -164,6 +166,78 @@ await step('auth', async () => {
   await h2.fill('input[name=code]', '000000'); await h2.click('button.btn.primary.xl'); await h2.waitForSelector('.err');
   ok('Wrong authenticator code is refused', /didn’t match/.test(await h2.textContent('.err')));
 });
+
+sec('1b. Forgot password, days off, practice period, sidebar');
+await step('forgot', async () => {
+  const p = await newPage();
+  await go(p, '/signin/forgot');
+  await p.fill('input[name=email]', 'nobody@example.com'); await p.click('button.btn.primary.xl');
+  await p.waitForSelector('.note[role=status]', { timeout: 10000 }).catch(() => {});
+  const generic = await p.textContent('.auth-card');
+  ok('Forgot password: unknown account gets the same answer (no account probing)', /HR has been told|reset link/.test(generic));
+  await go(p, '/signin/forgot');
+  await p.fill('input[name=email]', 'aditya@example.com'); await p.click('button.btn.primary.xl');
+  await p.waitForSelector('.note[role=status]', { timeout: 10000 }).catch(() => {});
+  ok('Forgot password: request is recorded for HR', !!(await one("select 1 from audit_log where action='password.resetRequest' and target_id=$1", [ids.Aditya])));
+  // The emailed link: build one the way the server does and use it.
+  const row = await one('select password_hash from people where id=$1', [ids.Aditya]);
+  const exp = Date.now() + 10 * 60000;
+  const sig = crypto.createHmac('sha256', process.env.AUTH_SECRET || CRON).update(`${ids.Aditya}.${exp}.${row.password_hash}`).digest('base64url');
+  const tok = `${ids.Aditya}.${exp}.${sig}`;
+  await go(p, '/signin/reset?t=' + encodeURIComponent(tok.slice(0, -2) + 'xx'));
+  await p.fill('input[name=password]', 'aditya-new-1'); await p.click('button.btn.primary.xl');
+  await p.waitForSelector('.err', { timeout: 8000 }).catch(() => {});
+  ok('Reset link with a bad signature is refused', /expired|already used/.test((await p.textContent('.auth-card')) || ''));
+  await go(p, '/signin/reset?t=' + encodeURIComponent(tok));
+  await p.fill('input[name=password]', 'aditya-new-1'); await p.click('button.btn.primary.xl');
+  await p.waitForURL((u) => u.searchParams.get('reset') === '1', { timeout: 10000 }).catch(() => {});
+  ok('Reset link sets a new password and returns to sign-in', /Password changed/.test(await p.textContent('.auth-card')));
+  await go(p, '/signin/reset?t=' + encodeURIComponent(tok));
+  await p.fill('input[name=password]', 'aditya-new-2'); await p.click('button.btn.primary.xl');
+  await p.waitForSelector('.err', { timeout: 8000 }).catch(() => {});
+  ok('The same reset link can’t be used twice', /expired|already used/.test((await p.textContent('.auth-card')) || ''));
+  const c = await login('aditya@example.com', { pw: 'aditya-new-1' });
+  ok('Signing in with the new password works', c.url().endsWith('/home'), c.url());
+  await q('update people set password_hash=$1 where id=$2', [row.password_hash, ids.Aditya]);
+  // Put a fresh request on the HR desk for section 8.
+  await q("insert into audit_log (actor_id, action, target_id) values (null, 'password.resetRequest', $1)", [ids.Kavi]);
+
+  // Days off: clock-in is closed on weekly offs and holidays.
+  const s0 = (await one("select value from app_config where key='settings'")).value;
+  await q("update app_config set value=$1 where key='settings'", [{ ...s0, workdays: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== dow(istToday)), gamesdays: [] }]);
+  const k = await login('kavi@example.com'); await closeGuide(k);
+  ok('Home shows "Day off" instead of Clock in on a weekly off', /Day off/.test(await k.textContent('#sec-checkin')) && (await k.locator('.clock button:has-text("Clock in")').count()) === 0 && (await k.locator('.topbar button:has-text("Clock in")').count()) === 0);
+  await go(k, '/attendance');
+  ok('Days off can’t be filled in on the calendar', (await k.locator(`.cd.ed[title^="${fmtShort(istToday)}"]`).count()) === 0);
+  await q("update app_config set value=$1 where key='settings'", [{ ...s0, holidays: [istToday + ' Test holiday'], workdays: [0, 1, 2, 3, 4, 5, 6], gamesdays: [] }]);
+  await go(k, '/home');
+  ok('Holiday shows its name and no Clock in', /Test holiday/.test(await k.textContent('#sec-checkin')));
+  // Practice period: everything reads 0 until go-live; say so.
+  await q("update app_config set value=$1 where key='settings'", [{ ...s0, goLive: addD(istToday, 3) }]);
+  await go(k, '/attendance'); ok('Before go-live, My attendance explains why the numbers are 0', await k.locator('.note.practice').isVisible());
+  await go(k, '/leave'); ok('Before go-live, Leave explains it too', await k.locator('.note.practice').isVisible());
+  await q("update app_config set value=$1 where key='settings'", [s0]);
+  await go(k, '/home'); ok('After go-live the practice note is gone', (await k.locator('.note.practice').count()) === 0);
+
+  // Sidebar closes to an icon rail and remembers it.
+  const w0 = await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width);
+  await k.click('.sb-toggle'); await k.waitForTimeout(300);
+  const w1 = await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width);
+  ok('Sidebar can be closed to icons', w0 > 200 && w1 < 90, `${w0} → ${w1}`);
+  await go(k, '/leave');
+  ok('Closed sidebar stays closed on the next page', (await k.locator('.app.rail').count()) === 1);
+  await k.click('.sb-toggle'); await k.waitForTimeout(300);
+  ok('Sidebar opens again', (await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width)) > 200);
+
+  // Profile: the required star sits on the label line.
+  await go(k, '/profile');
+  ok('Profile: required * is inline with its label', await k.evaluate(() => getComputedStyle(document.querySelector('.fl .req')).display === 'inline'));
+  ok('Profile: boxes in a row line up', await k.evaluate(() => { const ins = [...document.querySelectorAll('.form6 > label.fl')].slice(1, 3).map((l) => l.querySelector('input,select').getBoundingClientRect().top); return Math.abs(ins[0] - ins[1]) < 2; }));
+});
+
+// The rest of the suite clocks in today. On a weekend, make today a Gamesday so clock-in is open.
+const sBase = (await one("select value from app_config where key='settings'")).value;
+if (sunday) await q("update app_config set value=$1 where key='settings'", [{ ...sBase, gamesdays: [...(sBase.gamesdays || []), istToday] }]);
 
 sec('2. Employee day: clock, tasks, numbers, blocker');
 let P; // Puneet
@@ -372,10 +446,15 @@ await step('hr-desk', async () => {
   ok('Logged in as HR', (await H.textContent('.rolesw b')) === 'HR');
   await go(H, '/hr');
   ok('HR desk KPI strip (4 tiles) and HR to-do', (await H.locator('.strip > div').count()) === 4 && /HR to-do/.test(await H.textContent('main')));
+  ok('Forgot-password requests show on the HR to-do list, by name', /password reset \(Kavi\)/.test(await H.textContent('main')), (await H.textContent('main')).match(/[^.]*password reset[^.]*/)?.[0]);
+  const up0 = +(await H.locator('.strip > div', { hasText: 'Leave in the next 60 days' }).locator('b').textContent());
   const req = H.locator('#requests li', { hasText: 'Puneet' });
   ok('Multi-day request shows as one row', (await req.count()) >= 1 && /3 working days/.test(await req.first().textContent()), await req.first().textContent());
   await req.first().locator('input').fill('Enjoy the wedding'); await req.first().locator('button:has-text("Approve")').click();
   ok('Approve leave with comment', /approved/i.test(await toast(H)));
+  await H.waitForTimeout(500);
+  const up1 = +(await H.locator('.strip > div', { hasText: 'Leave in the next 60 days' }).locator('b').textContent());
+  ok('HR desk counts update straight after approving', up1 > up0, `${up0} → ${up1}`);
   const st = await q("select status, hr_comment from leaves where person_id=$1 and date between $2 and $3", [ids.Puneet, L1, L2]);
   ok('All days of the request approved with the comment', st.length === 3 && st.every((x) => x.status === 'approved' && x.hr_comment === 'Enjoy the wedding'));
   await go(H, '/hr');
@@ -664,6 +743,7 @@ await step('mobile', async () => {
   for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
 });
 
+if (sunday) await q("update app_config set value=$1 where key='settings'", [sBase]);
 /* ---------- report ---------- */
 ok('No browser errors on any page', pageErrors.length === 0, pageErrors.slice(0, 5).join(' | '));
 await browser.close(); await db.end();

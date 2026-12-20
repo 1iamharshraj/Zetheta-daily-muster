@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-211%2F211%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-232%2F232%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -81,7 +81,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 <tr><td valign="top" width="50%">
 
 ### 👤 For everyone
-- **Clock in / out** on the server clock (IST): Office, WFH, Remote or Meeting/Event (with a note)
+- **Clock in / out** on the server clock (IST): Office, WFH, Remote or Meeting/Event (with a note). Closed on weekly offs and holidays
+- **Forgot password**: self-service reset link by email (30 minutes, single use) when email is set up; HR is always told and sees the request on the HR desk
 - **Live clock card**: elapsed timer, late chip, progress through the day
 - **Today's tasks**: work **assigned by HR**, **requests accepted** from teammates, and (if HR allows) your own to-dos. Statuses *Not started / In progress / On hold / Blocked / Completed*; unfinished tasks **carry over** automatically
 - **Requests**: ask a teammate for work; they accept (it joins their list, tagged *requested by …*) or decline with a reason; you follow its live status
@@ -94,7 +95,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Privacy**: you see only your own attendance, tasks and goals
 - **My profile**: register-of-employees fields, photo, addresses, emergency contacts, completion meter
 - **Reminders** by email and browser push
-- **Light, dark and auto** themes · works on phones (bottom bar + menu)
+- **Light, dark and auto** themes · sidebar closes to an icon rail (remembered) · works on phones (bottom bar + menu)
+- **Practice period notice** before go-live explains why every number still reads 0
 
 </td><td valign="top" width="50%">
 
@@ -320,7 +322,7 @@ flowchart LR
     B -- no --> C[On time]
     B -- "10:16–11:00" --> D[Late mark]
     B -- "after 11:00" --> E[Half day cut]
-    C & D & E --> F[Add tasks by 11:00<br/>+ carried over + assigned]
+    C & D & E --> F[Tasks already waiting:<br/>assigned the evening before<br/>+ carried over + accepted requests]
     F --> G[Update statuses,<br/>numbers, blockers]
     G --> H[Summary ≥ 10 chars]
     H --> I([Clock out])
@@ -369,12 +371,12 @@ All in [`lib/rules.ts`](lib/rules.ts), covered by [`tests/rules.test.ts`](tests/
 | R5 | Every 3 missed end-of-day summaries = 1 late mark | 3 |
 | R6 | Late marks reset monthly; HR can **excuse** one | — |
 | R7 | Working day with no check-in and no leave = **absent** (1 day unplanned) | — |
-| R8 | Cuts and absences consume **casual → earned → LWP** | — |
+| R8 | Cuts and absences consume **casual → earned → LWP**. Leave booked for later in the leave year (pending or approved) comes off the balance at once | — |
 | R9 | Leave applied ≥ 1 day ahead = planned | — |
 | R10 | Hybrid office target; Meeting/Event and Gamesday count as office | 3 days/week |
 | R11 | Overtime beyond X h/day; weekly max | 9 h · 48 h |
-| R12 | Holidays & Gamesdays are never absent; weekends shaded | Mon–Fri |
-| R13 | Nothing counts before the go-live date | 16-11-2026 |
+| R12 | Holidays & Gamesdays are never absent; weekends shaded; clock-in is closed on days off (Gamesdays excepted) | Mon–Fri |
+| R13 | Nothing counts before the go-live date (screens say so) | set in Settings |
 | R14 | Past-day edits need a reason; HR approves or rejects (revert) | — |
 | R15 | Leave year from April; balance = entitlement + EL brought forward − availed | 8 CL · 18 EL |
 
@@ -472,6 +474,7 @@ flowchart LR
 | `DATABASE_URL` | ✅ | Neon pooled URL (`…-pooler…/neondb?sslmode=verify-full`) |
 | `CRON_SECRET` | ✅ | Long random string; the reminders endpoint requires it |
 | `APP_URL` | ✅ | Public URL, used in email links |
+| `AUTH_SECRET` | — | Signs password-reset links (falls back to `CRON_SECRET`). Changing it voids open links |
 | `HR_EMAILS` | — | Comma-separated emails that get HR the moment they create a password (bootstrap) |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | — | Email reminders and notifications |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` `VAPID_PRIVATE_KEY` `VAPID_SUBJECT` | — | Browser push |
@@ -485,7 +488,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Task | How |
 |---|---|
 | Add a person | *Settings → Team → Add person* (gets the next ZET code). They choose **First time here?** with that email, or HR issues a one-time password |
-| Someone forgot their password | *Settings → Accounts → Reset password*: a one-time password is shown once and they must change it |
+| Someone forgot their password | They use **Forgot password?** on the sign-in page (emailed link, if SMTP is set). Otherwise it shows on the HR desk: *Settings → Accounts → Reset password* gives a one-time password, shown once, that they must change |
 | HR lost their phone | A superadmin uses *Reset 2-step*; they scan a new QR at the next HR sign-in |
 | Someone leaves | Untick **Active** in *Settings → Team* (history is kept; sign-in is blocked) |
 | Give HR access | Superadmin: *Settings → Team → More → HR access* |
@@ -503,7 +506,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **211 checks across 16 sections**: privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **232 checks across 17 sections**: forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.
@@ -550,6 +553,7 @@ e2e/                  end-to-end suite
 
 - **Authorisation on the server.** Every page and action checks the session and role. Employees can't reach HR pages or registers (verified in the end-to-end suite via the API, not only the UI).
 - **Passwords**: scrypt (N=16384, r=8) with per-user salt; a 1-second delay after each failed attempt.
+- **Password reset links**: HMAC-SHA256 over the person, expiry and current password hash, so a link dies after 30 minutes or once used; the same answer is given whether or not an account exists; one request per person per 10 minutes.
 - **Sessions**: random 256-bit tokens; only their SHA-256 is stored; httpOnly, `SameSite=Lax`, `Secure` in production; 12-hour expiry; other sessions end on password change.
 - **HR 2-step**: TOTP (RFC 6238); superadmins can reset it.
 - **Account takeover guards**: HR/superadmin entries link by email only; HR rights are re-checked on every request; there is always at least one superadmin.
