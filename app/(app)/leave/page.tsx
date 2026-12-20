@@ -6,6 +6,7 @@ import { addD } from '@/lib/time';
 import { Topbar } from '@/components/Shell';
 import { ApplyLeaveButton } from '@/components/LeaveModal';
 import { LeaveList } from './LeaveList';
+import { PracticeNote } from '@/components/PracticeNote';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -27,6 +28,7 @@ export default async function LeavePage() {
     <>
       <Topbar title="Leave"><ApplyLeaveButton s={s} today={today} /></Topbar>
       <main id="app" className="anim">
+        <PracticeNote goLive={s.goLive} today={today} />
         <div className="toolbar"><h2>Your leave</h2><ApplyLeaveButton s={s} today={today} cls="btn primary" /></div>
         <div className="strip">
           <div className="ok"><b>{yr.cl.bal}<small style={{ fontSize: '.9rem', color: 'var(--muted)' }}> / {yr.cl.ent}</small></b><span>Casual leave left</span></div>

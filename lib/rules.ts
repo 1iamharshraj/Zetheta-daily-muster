@@ -5,7 +5,7 @@
 import type { Settings } from './settings';
 import type { Mode, Task, LateStatus, LeaveKind, LeaveStatus, Target, WorkType } from './db/schema';
 import { MODES, LKIND } from './constants';
-import { addD, dim, dow, hm2m, keyOf, minsOf, addMonth, monthOf } from './time';
+import { addD, dim, dow, hm2m, keyOf, minsOf, addMonth } from './time';
 
 export type PersonLite = { id: number; type: WorkType };
 export type LeaveLite = { id?: number; half: boolean; kind: LeaveKind; appliedAt: string; status: LeaveStatus; source: 'employee' | 'hr'; reason?: string };
@@ -124,13 +124,20 @@ export function monthSummary(s: Settings, p: PersonLite | null, days: Days, ym: 
     hours: 0, hoursDays: 0, tDone: 0, tAll: 0, worked: 0, eodDone: 0, metrics: {} as Record<string, number>,
     cells: [] as { k: string; i: DayInfo; rec?: DayRec }[], lvCL: 0, lvEL: 0, lvLWP: 0, otHours: 0, otDays: 0,
     eodMarks: 0, totalMarks: 0, halfDays: 0, used: 0,
+    /** Leave booked for later this month (pending or approved). It already comes off the balance. */
+    booked: 0, bkCL: 0, bkEL: 0, bkLWP: 0,
   };
   for (let d = 1; d <= n; d++) {
     const k = `${ym}-${String(d).padStart(2, '0')}`, rec = days[k], i = dayInfo(s, p, k, rec, today);
     r.cells.push({ k, i, rec });
     if (rec?.metrics) for (const m in rec.metrics) r.metrics[m] = (r.metrics[m] || 0) + (+rec.metrics[m] || 0);
     r.tDone += i.tasks[0]; r.tAll += i.tasks[1];
-    if (k < s.goLive || k > today) continue; // R13: practice period / future
+    if (k < s.goLive) continue; // R13: practice period
+    if (k > today) {
+      // Booked leave reserves the balance as soon as it's applied for (pending or approved).
+      if (i.leave) { r.booked += i.leave; if (i.leaveKind === 'earned') r.bkEL += i.leave; else if (i.leaveKind === 'lwp') r.bkLWP += i.leave; else r.bkCL += i.leave; }
+      continue;
+    }
     if (i.late) r.lateMarks++;
     if (i.severe) r.severe++;
     if (i.eodMissing) r.eodMissing++;
@@ -158,12 +165,14 @@ export type YearSummary = ReturnType<typeof yearSummary>;
 
 /** R8/R15: leave-year balances. Cuts and absences consume casual, then earned, then LWP. */
 export function yearSummary(s: Settings, p: PersonLite | null, days: Days, today: string, openingEL = 0) {
-  const cm = monthOf(today), y = +today.slice(0, 4), m = +today.slice(5, 7), sm = +s.leaveYearStartMonth || 4;
+  const y = +today.slice(0, 4), m = +today.slice(5, 7), sm = +s.leaveYearStartMonth || 4;
   let ym = `${m >= sm ? y : y - 1}-${String(sm).padStart(2, '0')}`;
   let cl = 0, el = 0, lwpL = 0, charge = 0, used = 0;
-  while (ym <= cm) {
+  // Past months count what happened; later months of the leave year add only booked leave.
+  const end = addMonth(ym, 11);
+  while (ym <= end) {
     const ms = monthSummary(s, p, days, ym, today);
-    cl += ms.lvCL; el += ms.lvEL; lwpL += ms.lvLWP; charge += ms.absent + ms.halfDays * 0.5; used += ms.used;
+    cl += ms.lvCL + ms.bkCL; el += ms.lvEL + ms.bkEL; lwpL += ms.lvLWP + ms.bkLWP; charge += ms.absent + ms.halfDays * 0.5; used += ms.used;
     ym = addMonth(ym, 1);
   }
   const clEnt = +s.casualLeave || 0, elEnt = (+s.earnedLeave || 0) + (+openingEL || 0);
@@ -195,6 +204,9 @@ export function tPct(tg: Target[] | undefined, wk: { metrics: Record<string, num
   if (!tg || !tg.length) return null;
   return Math.round((100 * tg.reduce((a, x) => a + Math.min(1, tDone(x, wk) / Math.max(1, +x.goal || 1)), 0)) / tg.length);
 }
+
+/** Last day to load so leave booked later in the leave year is counted. */
+export const leaveYearEnd = (s: Settings, today: string) => addD(leaveYearStart(s, today), 366);
 
 /** Months of the current leave year up to today, for loading data. */
 export const leaveYearStart = (s: Settings, today: string) => {

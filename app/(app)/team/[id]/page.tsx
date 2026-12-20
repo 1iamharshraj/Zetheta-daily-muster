@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople, getHr, getWeeks, getAssigned } from '@/lib/data';
 import { AssignTask, AssignedList } from '@/components/AssignTask';
-import { monthSummary, yearSummary, weekSummary, leaveYearStart, tPct, tDone, leavePlanned } from '@/lib/rules';
+import { monthSummary, yearSummary, weekSummary, leaveYearStart, leaveYearEnd, tPct, tDone, leavePlanned } from '@/lib/rules';
 import { addD, addMonth, fmtMonth, monday, monthOf, num } from '@/lib/time';
 import { shortName } from '@/lib/names';
 import { SENIOR } from '@/lib/constants';
@@ -23,7 +23,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const ym = sp.m && /^\d{4}-\d{2}$/.test(sp.m) && sp.m <= cur ? sp.m : cur;
   const hr = me.sessionRole === 'hr';
   const from = [leaveYearStart(s, today), ym + '-01', addD(monday(today), -1)].sort()[0];
-  const [daysMap, hrRec, weeks, assigned] = await Promise.all([loadDays([p.id], from, addD(today, 120)), getHr(p.id), getWeeks([p.id], monday(today)), getAssigned(addD(today, -30), addD(today, 90), p.id)]);
+  const [daysMap, hrRec, weeks, assigned] = await Promise.all([loadDays([p.id], from, [addD(today, 120), leaveYearEnd(s, today)].sort()[1]), getHr(p.id), getWeeks([p.id], monday(today)), getAssigned(addD(today, -30), addD(today, 90), p.id)]);
   const days = daysMap.get(p.id)!;
   const ms = monthSummary(s, p, days, ym, today);
   const yr = yearSummary(s, p, days, today, +(hrRec?.job?.openingEL || 0));

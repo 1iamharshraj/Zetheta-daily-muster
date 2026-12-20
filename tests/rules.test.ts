@@ -87,3 +87,24 @@ describe('dates and names', () => {
     expect(renameFirst('Krish Mehta', 'Krishna')).toBe('Krishna Mehta');
   });
 });
+
+describe('booked leave (R8)', () => {
+  it('leave booked for later in the leave year comes off the balance now, but is not "taken"', () => {
+    const days: Days = {};
+    for (let d = 16; d <= 30; d++) { const k = `2026-11-${d}`; days[k] = checkIn(k, '09:50'); }
+    const lv = (k: string, kind: 'casual' | 'earned' = 'casual') => ({ half: false, kind, appliedAt: isoAt('2026-11-25', '12:00'), status: 'pending' as const, source: 'employee' as const });
+    days['2026-12-08'] = { date: '2026-12-08', leave: lv('2026-12-08') };
+    days['2027-01-12'] = { date: '2027-01-12', leave: lv('2027-01-12', 'earned') };
+    const y = yearSummary(s, hybrid, days, TODAY);
+    expect(y.cl.bal).toBe(s.casualLeave - 1);
+    expect(y.el.bal).toBe(s.earnedLeave - 1);
+    const dec = monthSummary(s, hybrid, days, '2026-12', TODAY);
+    expect(dec.leave).toBe(0);
+    expect(dec.booked).toBe(1);
+  });
+  it('nothing counts before go-live', () => {
+    const days: Days = { '2026-11-10': { date: '2026-11-10', leave: { half: false, kind: 'casual', appliedAt: isoAt('2026-11-01', '12:00'), status: 'approved', source: 'employee' } } };
+    for (let d = 16; d <= 30; d++) { const k = `2026-11-${d}`; days[k] = checkIn(k, '09:50'); }
+    expect(yearSummary(s, hybrid, days, TODAY).cl.bal).toBe(s.casualLeave);
+  });
+});

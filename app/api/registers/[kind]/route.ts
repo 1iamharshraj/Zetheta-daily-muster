@@ -87,7 +87,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     }
   } else if (kind === 'leave') {
     const fromY = leaveYearStart(s, today);
-    const days = await loadDays(inMonth.map((p) => p.id), fromY, today);
+    const days = await loadDays(inMonth.map((p) => p.id), fromY, today); // availed = taken so far
     name = `Zetheta_Leave_Register_${dmy(today)}.csv`;
     rows = [['Employee No', 'Name', 'Casual leave entitled', 'Casual availed', 'Casual balance', 'Earned leave entitled (incl. b/f)', 'Earned availed', 'Earned balance', 'Leave without pay', 'Leave year from']];
     for (const p of inMonth) {
