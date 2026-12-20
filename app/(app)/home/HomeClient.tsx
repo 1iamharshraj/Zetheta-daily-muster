@@ -6,6 +6,7 @@ import { Topbar } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Bar, Chip, Modal, PBar, useAction } from '@/components/ui';
 import { LeaveModal } from '@/components/LeaveModal';
+import { PracticeNote } from '@/components/PracticeNote';
 import { clockIn, clockOut, saveSummary, addTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
 import { METRICS, TSTAT, modeLabel } from '@/lib/constants';
 import { fmtLong, fmtShort, hm2m, hrs, kd, m2label, minsOf, num, tLabel, TZ } from '@/lib/time';
@@ -15,6 +16,8 @@ import type { Mode, Task, TaskStatus } from '@/lib/db/schema';
 type D = {
   first: string; empNo: string; role: string; type: 'hybrid' | 'remote' | 'part'; metrics: string[];
   s: Settings; today: string; serverNow: number; nowMins: number; tag: string;
+  /** Set on weekly offs and holidays: what today is, and the next working day. */
+  off: { what: string; next: string } | null;
   rec: null | {
     mode: Mode | null; intent: Mode | null; checkInAt: string | null; checkOutAt: string | null; meetingNote: string | null;
     plan: Task[]; eod: string | null; metrics: Record<string, number>; blocker: { text: string; resolved?: boolean } | null;
@@ -83,7 +86,8 @@ export function HomeClient({ d }: { d: D }) {
 
   let cta: React.ReactNode = null;
   if (!fullLeave) {
-    if (!rec?.checkInAt) cta = <button className="btn primary sm" onClick={doClockIn} disabled={pending}><Icon n="clock" /> Clock in</button>;
+    if (!rec?.checkInAt && d.off) cta = null;
+    else if (!rec?.checkInAt) cta = <button className="btn primary sm" onClick={doClockIn} disabled={pending}><Icon n="clock" /> Clock in</button>;
     else if (!rec.checkOutAt) cta = <button className="btn sm out" onClick={() => setWrap(true)}><Icon n="clock" /> Clock out</button>;
     else cta = <button className="btn sm" onClick={() => setLeave(true)}>Apply leave</button>;
   }
@@ -97,6 +101,7 @@ export function HomeClient({ d }: { d: D }) {
           <span className="chip">{fmtLong(today)}{d.tag ? ' · ' + d.tag : ''}</span>
           <HeroArt hr={hr} />
         </section>
+        <PracticeNote goLive={d.s.goLive} today={today} />
         {d.requestsWaiting > 0 && (
           <Link className="homeband" href="/requests#incoming"><span>{d.requestsWaiting} teammate request{d.requestsWaiting > 1 ? 's' : ''} waiting for your answer</span><span>Review →</span></Link>
         )}
@@ -174,6 +179,12 @@ function ClockCard({ d, now, mode, setMode, modes, note, setNote, noteRef, onClo
       <section className="card clock"><div className="eyebrow">Today</div><div className="big-state">You’re on leave</div>
         <div className="row center">{d.leave.status === 'pending' ? <Chip c="mute">Awaiting HR approval</Chip> : <Chip c={d.leave.planned ? 'info' : 'bad'}>{d.leave.planned ? 'Planned leave' : 'Unplanned leave'}</Chip>}</div>
         <p className="cl-hint">Enjoy your day. Nothing to do here.</p></section>
+    );
+  }
+  if (!rec?.checkInAt && d.off) {
+    return (
+      <section className="card clock" id="sec-checkin"><div className="eyebrow">Today</div><div className="big-state">Day off · {d.off.what}</div>
+        <p className="cl-hint">Clock-in is closed on days off. It opens again on <b>{fmtLong(d.off.next)}</b> at {m2label(st)}.</p></section>
     );
   }
   if (!rec?.checkInAt) {

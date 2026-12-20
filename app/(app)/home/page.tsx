@@ -3,8 +3,8 @@ import { dbNow, getSettings, getHr, loadDays, getWeeks } from '@/lib/data';
 import { carryCandidates } from '@/lib/day';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
-import { monthSummary, yearSummary, weekSummary, tPct, tDone, gameSet, holidaySet, isWorkday, leaveYearStart, liveLeave } from '@/lib/rules';
-import { keyOf, monday, monthOf, addD, minsOf } from '@/lib/time';
+import { monthSummary, yearSummary, weekSummary, tPct, tDone, gameSet, holidaySet, holidayName, isWorkday, leaveYearStart, leaveYearEnd, liveLeave } from '@/lib/rules';
+import { keyOf, monday, monthOf, addD, minsOf, dow } from '@/lib/time';
 import { shortName } from '@/lib/names';
 import { profilePct } from '@/lib/profile';
 import { HomeClient } from './HomeClient';
@@ -16,7 +16,7 @@ export default async function HomePage() {
   const mon = monday(today);
   const p = { id: me.id, type: me.type };
   const [daysMap, weeks, carry] = await Promise.all([
-    loadDays([me.id], leaveYearStart(s, today) < addD(mon, -40) ? leaveYearStart(s, today) : addD(mon, -40), addD(today, 120)),
+    loadDays([me.id], leaveYearStart(s, today) < addD(mon, -40) ? leaveYearStart(s, today) : addD(mon, -40), [addD(today, 120), leaveYearEnd(s, today)].sort()[1]),
     getWeeks([me.id], mon),
     carryCandidates(me.id, today),
   ]);
@@ -36,12 +36,19 @@ export default async function HomePage() {
 
   const tag = [gameSet(s).has(today) ? 'Gamesday' : '', holidaySet(s).has(today) ? 'Holiday' : '', !isWorkday(s, today) && !holidaySet(s).has(today) ? 'Not a working day' : ''].filter(Boolean).join(' · ');
   const lv = liveLeave(rec?.leave);
+  const WDN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let off: { what: string; next: string } | null = null;
+  if (!isWorkday(s, today) && !gameSet(s).has(today)) {
+    let next = addD(today, 1);
+    for (let i = 0; i < 30 && !isWorkday(s, next) && !gameSet(s).has(next); i++) next = addD(next, 1);
+    off = { what: holidayName(s, today) || WDN[dow(today)], next };
+  }
 
   return (
     <HomeClient
       d={{
         first: shortName(me.fullName), empNo: me.empNo, role: me.role, type: me.type, metrics: me.metrics,
-        s, today, serverNow: now.getTime(), nowMins: minsOf(now), tag,
+        s, today, serverNow: now.getTime(), nowMins: minsOf(now), tag, off,
         rec: rec ? {
           mode: rec.mode ?? null, intent: rec.intent ?? null, checkInAt: rec.checkInAt ?? null, checkOutAt: rec.checkOutAt ?? null,
           meetingNote: rec.meetingNote ?? null, plan: rec.plan || [], eod: rec.eod ?? null,

@@ -23,7 +23,7 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
     <section className="card"><div className="sec-h"><h3>Rules</h3><span className="count">everyone sees these on the Rules page</span></div>
       <div className="form" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))' }}>
         {time('officeStart', 'Day starts')}{num('graceMin', 'Grace period (min)')}{num('latesPerHalfDay', 'Late marks per half-day cut', 1)}
-        {num('severeLateMin', 'Half day if later than (min)', 1)}{time('planBy', 'Tasks due by')}{time('eodBy', 'Summary due by')}
+        {num('severeLateMin', 'Half day if later than (min)', 1)}{time('planBy', 'Own tasks added by')}{time('eodBy', 'Summary due by')}
         {num('officeDaysPerWeek', 'Office days per week')}{num('weeklyHours', 'Hours per week', 1)}{num('casualLeave', 'Casual leave per year')}
         {num('earnedLeave', 'Earned leave per year')}{num('dailyMaxHours', 'Overtime after (hours/day)', 1, 0.5)}{num('weeklyMaxHours', 'Max hours per week', 1)}
         <label>Leave year starts<select value={v.leaveYearStartMonth} onChange={(e) => set('leaveYearStartMonth', +e.target.value)}>
@@ -37,7 +37,7 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
           ))}</div></div>
         <label className="wide" style={{ gridColumn: '1/-1' }}>Holidays (one per line: dd-mm-yyyy name)<textarea rows={4} placeholder="25-12-2026 Christmas" value={v.holidays} onChange={(e) => set('holidays', e.target.value)} /></label>
         <label className="wide" style={{ gridColumn: '1/-1' }}>Gamesdays (one per line: dd-mm-yyyy)<textarea rows={2} placeholder="04-12-2026" value={v.gamesdays} onChange={(e) => set('gamesdays', e.target.value)} /></label>
-        <div className="wide" style={{ gridColumn: '1/-1' }}><span className="note">Reminders (not checked in by {v.officeStart} + grace, no tasks by {v.planBy}, no summary by {v.eodBy}, Monday targets, Friday review)</span>
+        <div className="wide" style={{ gridColumn: '1/-1' }}><span className="note">Reminders (not checked in by {v.officeStart} + grace, no tasks by {v.planBy}, no summary by {v.eodBy}, Monday targets, Friday review; HR: an hour before {v.eodBy}, who has nothing assigned for the next working day)</span>
           <div className="row gap wrap" style={{ marginTop: 4 }}>
             <label className="chk"><input type="checkbox" checked={v.remindEmail} onChange={(e) => set('remindEmail', e.target.checked)} />Email {channels.email ? '' : <small className="muted">(SMTP not set up)</small>}</label>
             <label className="chk"><input type="checkbox" checked={v.remindPush} onChange={(e) => set('remindPush', e.target.checked)} />Browser push {channels.push ? '' : <small className="muted">(VAPID keys not set up)</small>}</label>

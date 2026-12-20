@@ -5,9 +5,10 @@ import { Modal, useAction } from './ui';
 import { editDay, type EditInput } from '@/app/actions/day';
 import { addD, addMonth, dow, fmtLong, fmtMonth, fmtShort, hmOf, hrs, monthOf, num, tLabel } from '@/lib/time';
 import { MODES } from '@/lib/constants';
-import type { MonthSummary, DayRec } from '@/lib/rules';
+import { isWorkday, gameSet, type MonthSummary, type DayRec } from '@/lib/rules';
 import type { Settings } from '@/lib/settings';
 import { leaveHint } from './LeaveModal';
+import { PracticeNote } from './PracticeNote';
 
 export const canEditDay = (today: string, k: string) => k >= addMonth(monthOf(today), -1) + '-01' && k <= addD(today, 90);
 
@@ -28,12 +29,13 @@ export function AttendanceView({ ym, today, ms, s, type, editable, basePath, hid
           {ym >= addMonth(cur, 2) ? <button className="btn sm" disabled>Next →</button> : <Link className="btn sm" href={`${basePath}?m=${addMonth(ym, 1)}`}>Next →</Link>}
         </div>
       </div>
+      {!hideStrip && <PracticeNote goLive={s.goLive} today={today} hr={!editable} />}
       {!hideStrip && <div className="strip">
         <div className="ok"><b>{ms.office + ms.meeting}</b><span>Office &amp; events</span></div>
         <div><b>{ms.wfh + ms.remote}</b><span>Home / remote</span></div>
         <div className={ms.totalMarks ? 'warn' : ''}><b>{ms.totalMarks}</b><span>Late marks</span></div>
         <div className={ms.halfDays ? 'bad' : ''}><b>{ms.halfDays}</b><span>Half days cut</span></div>
-        <div><b>{num(ms.leave)}</b><span>Leave taken</span></div>
+        <div><b>{num(ms.leave)}</b><span>Leave taken{ms.booked ? ` · ${num(ms.booked)} booked` : ''}</span></div>
         <div className={ms.absent ? 'bad' : ''}><b>{num(ms.absent)}</b><span>Absent</span></div>
       </div>}
       {editable && <p className="hint">Tap any day to change it: mark where you worked, plan days ahead, fill in a missed clock-in, or take leave. Changes to past days need a reason and are shown to HR.</p>}
@@ -43,7 +45,7 @@ export function AttendanceView({ ym, today, ms, s, type, editable, basePath, hid
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="wd">{d}</div>)}
           {Array.from({ length: lead }, (_, j) => <div key={'b' + j} className="cd blank" />)}
           {ms.cells.map(({ k, i, rec }) => {
-            const lt = i.late || i.severe, ok = !!editable && canEditDay(today, k);
+            const lt = i.late || i.severe, ok = !!editable && canEditDay(today, k) && (isWorkday(s, k) || gameSet(s).has(k) || !!rec?.checkInAt);
             return (
               <button key={k} type="button" disabled={!ok}
                 className={`cd ${i.mcls}${k === today ? ' today' : ''}${lt ? ' late' : ''}${ok ? ' ed' : ''}${i.leavePending ? ' lvpend' : ''}`}

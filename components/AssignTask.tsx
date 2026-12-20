@@ -29,7 +29,7 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
         </div>
       )}
       <div className="row end gap">
-        <span className="note">{date === today ? 'For today.' : `For ${fmtShort(date)}.`} They’re notified; they update its status but can’t delete it.</span>
+        <span className="note">{date === today ? 'For today.' : `For ${fmtShort(date)}.`} They’re notified; they update its status but can’t delete it. Assign tomorrow’s work by the evening so it’s waiting when they clock in.</span>
         <button className="btn primary" disabled={pending || !text.trim() || !sel.length} onClick={submit}>Assign{sel.length > 1 ? ` to ${sel.length}` : ''}</button>
       </div>
     </section>

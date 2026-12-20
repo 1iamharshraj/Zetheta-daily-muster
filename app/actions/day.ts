@@ -5,7 +5,7 @@ import { db, t } from '@/lib/db';
 import { actionUser } from '@/lib/auth';
 import { dbNow, getSettings } from '@/lib/data';
 import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTask, relinkRequests } from '@/lib/day';
-import { computeLate, isWorkday } from '@/lib/rules';
+import { computeLate, isWorkday, gameSet, holidayName } from '@/lib/rules';
 import { keyOf, tLabel, isoAt, hm2m, minsOf, addD, addMonth, monthOf, fmtShort } from '@/lib/time';
 import { METRICS } from '@/lib/constants';
 import type { Mode, Task, TaskStatus, LeaveKind } from '@/lib/db/schema';
@@ -34,6 +34,10 @@ export async function clockIn(mode: Mode, note: string): Promise<R> {
   const lv = await liveLeaveOn(me.id, today);
   if (lv && !lv.half) return { error: 'You’re on leave today. Cancel the leave first if you’re working.' };
   const s = await getSettings();
+  if (!isWorkday(s, today) && !gameSet(s).has(today)) {
+    const h = holidayName(s, today);
+    return { error: `${h ? 'Today is a holiday (' + h + ')' : 'Today isn’t a working day'}, so clock-in is closed. Enjoy the day off.` };
+  }
   const late = computeLate(s, me, today, mode, nowIso);
   let plan = day?.plan || [];
   if (!plan.length) {
@@ -203,6 +207,7 @@ export async function editDay(v: EditInput): Promise<R> {
   };
 
   if (!st) return { error: 'Pick a status first.' };
+  if (st !== 'none' && st !== 'leave' && !isWorkday(s, k) && !gameSet(s).has(k)) return { error: `${fmtShort(k)} isn’t a working day, so no hours can be added.` };
   if (st === 'none') {
     if (lv && lv.date < today) return { error: 'Past leave can’t be removed here. Ask HR.' };
     await cancelLive();

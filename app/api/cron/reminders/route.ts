@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { dbNow, getSettings, loadDays, getWeeks } from '@/lib/data';
-import { isWorkday, liveLeave } from '@/lib/rules';
-import { dow, hm2m, keyOf, m2label, minsOf, monday } from '@/lib/time';
+import { gameSet, isWorkday, liveLeave } from '@/lib/rules';
+import { addD, dow, fmtShort, hm2m, keyOf, m2label, minsOf, monday } from '@/lib/time';
 import { deliver } from '@/lib/notify';
 import { shortName } from '@/lib/names';
 
@@ -58,6 +58,24 @@ export async function GET(req: NextRequest) {
         if (!ins.length) continue;
         await deliver(h, 'Weekly targets still to set', `${missing.length} people have no targets this week: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}`, '/reviews', { email: s.reminders?.email !== false, push: s.reminders?.push !== false });
         sent.push(`${h.empNo}:targets-hr`);
+      }
+    }
+  }
+  // Evening: remind HR who has no work lined up for the next working day, so tasks are waiting at clock-in.
+  if (m >= eodBy - 60) {
+    let next = addD(k, 1);
+    for (let i = 0; i < 30 && !isWorkday(s, next) && !gameSet(s).has(next); i++) next = addD(next, 1);
+    const nd = await loadDays(ids, next, next);
+    const idle = ppl.filter((p) => {
+      const r = nd.get(p.id)![next], lv = liveLeave(r?.leave);
+      return !(lv && !lv.half) && !(r?.plan || []).length;
+    }).map((p) => shortName(p.fullName));
+    if (idle.length) {
+      for (const h of ppl.filter((p) => p.isHr)) {
+        const ins = await db.insert(t.reminderLog).values({ personId: h.id, date: k, kind: 'assign-hr' }).onConflictDoNothing().returning();
+        if (!ins.length) continue;
+        await deliver(h, `Assign work for ${fmtShort(next)}`, `${idle.length} ${idle.length === 1 ? 'person has' : 'people have'} nothing assigned yet: ${idle.slice(0, 8).join(', ')}${idle.length > 8 ? '…' : ''}`, '/hr', { email: false, push: s.reminders?.push !== false });
+        sent.push(`${h.empNo}:assign-hr`);
       }
     }
   }

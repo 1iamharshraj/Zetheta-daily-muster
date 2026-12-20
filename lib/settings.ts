@@ -15,7 +15,7 @@ export type Settings = {
 
 export const DEFAULTS: Settings = {
   officeStart: '10:00', graceMin: 15, latesPerHalfDay: 3, severeLateMin: 60,
-  planBy: '11:00', eodBy: '19:00', officeDaysPerWeek: 3, weeklyHours: 40,
+  planBy: '10:15', eodBy: '19:00', officeDaysPerWeek: 3, weeklyHours: 40,
   casualLeave: 8, earnedLeave: 18, dailyMaxHours: 9, weeklyMaxHours: 48,
   leaveYearStartMonth: 4, goLive: '2026-11-16', lateAppliesToWfh: true,
   workdays: [1, 2, 3, 4, 5], holidays: [], gamesdays: [],

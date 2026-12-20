@@ -23,11 +23,11 @@ export default async function RulesPage() {
             <li>{s.weeklyHours} hours a week (never more than {s.weeklyMaxHours}). Time beyond {s.dailyMaxHours} hours in a day is recorded as overtime, which needs your consent and is paid at twice the normal rate.</li>
             <li>Hybrid team members spend at least <b>{s.officeDaysPerWeek} days a week in the office</b>; meetings, demos, events and Gamesdays count as office days. The remote team checks in as Remote.</li>
             <li>At a college, employer demo or event? Check in as <b>Meeting / Event</b> and say where. No late mark applies, but the senior sees where you were.</li>
-            <li>Holidays and Gamesdays are set by HR. No late marks on Gamesday.</li>
+            <li>Clock-in is open on working days only. Weekly offs and holidays are set by HR; no late marks on Gamesday.</li>
           </ul></div>
           <div><h3>2. The daily routine (under 2 minutes)</h3><ol>
             <li>Clock in when you start: Office, Work from home, Remote or Meeting / Event.</li>
-            <li>Check today’s tasks by <b>{m2label(hm2m(s.planBy))}</b>: work assigned by HR and requests you accepted{s.selfTasks !== false ? ', plus your own' : ''}. Unfinished tasks carry over to your next day.</li>
+            <li>Your tasks are waiting when you clock in: HR assigns each day’s work the evening before, and requests you accepted are already on the list. Start straight away{s.selfTasks !== false ? <>; add any tasks of your own by <b>{m2label(hm2m(s.planBy))}</b></> : <>, and check the list by <b>{m2label(hm2m(s.planBy))}</b></>}. Unfinished tasks carry over to your next day.</li>
             <li>Keep each task’s status up to date and update your numbers (calls, demos, MoUs…) during the day.</li>
             <li>Raise blockers as soon as they come up.</li>
             <li>Write your end-of-day summary and clock out by <b>{m2label(hm2m(s.eodBy))}</b>.</li>
