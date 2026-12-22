@@ -14,10 +14,9 @@ export const ROSTER: RosterEntry[] = [
   // Superadmins (also HR)
   { name: 'Suketu', role: 'Founder & MD', type: 'hybrid', hr: true, superadmin: true },
   { name: 'Harsh', role: '', type: 'hybrid', hr: true, superadmin: true },
-  // HR
-  { name: 'Sagar', role: 'Employer Marketing', type: 'part', hr: true, metrics: ['calls', 'followups', 'demosBooked'] },
-  { name: 'Krish', role: 'Employer Marketing', type: 'hybrid', hr: true, metrics: SALES },
-  { name: 'Shama', role: 'Creative Marketing (UX/UI)', type: 'hybrid', hr: true, metrics: ['designs'] },
+  { name: 'Sagar', role: 'Employer Marketing', type: 'part', hr: true, superadmin: true, metrics: ['calls', 'followups', 'demosBooked'] },
+  { name: 'Krish', role: 'Employer Marketing', type: 'hybrid', hr: true, superadmin: true, metrics: SALES },
+  { name: 'Shama', role: 'Creative Marketing (UX/UI)', type: 'hybrid', hr: true, superadmin: true, metrics: ['designs'] },
   // Employees
   { name: 'Aditya', role: 'AI Engineer', type: 'remote' },
   { name: 'Chitra', role: 'AI Engineer', type: 'remote' },
