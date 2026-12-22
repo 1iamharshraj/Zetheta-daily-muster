@@ -1,3 +1,6 @@
+/* Browsers add an 8px body margin by default; without this the sidebar floats off the edges. */
+html, body { margin: 0; }
+
 /* v2 additions on top of the v1 stylesheet. */
 a { color: inherit; }
 .auth-switch { text-align: center; font-size: .9rem; color: var(--muted); }
