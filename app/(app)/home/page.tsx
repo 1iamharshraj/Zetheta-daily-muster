@@ -3,7 +3,7 @@ import { dbNow, getSettings, getHr, loadDays, getWeeks } from '@/lib/data';
 import { carryCandidates } from '@/lib/day';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
-import { monthSummary, yearSummary, weekSummary, tPct, tDone, gameSet, holidaySet, holidayName, isWorkday, leaveYearStart, leaveYearEnd, liveLeave } from '@/lib/rules';
+import { monthSummary, yearSummary, weekSummary, tPct, tDone, gameSet, holidaySet, holidayName, isWorkday, leaveYearStart, leaveYearEnd, liveLeave, balanceLine } from '@/lib/rules';
 import { keyOf, monday, monthOf, addD, minsOf, dow } from '@/lib/time';
 import { shortName } from '@/lib/names';
 import { profilePct } from '@/lib/profile';
@@ -62,7 +62,7 @@ export default async function HomePage() {
           items: targets.slice(0, 4).map((x) => ({ text: x.text, done: tDone(x, wk), goal: Math.max(1, +x.goal || 1) })),
         },
         glance: {
-          totalMarks: ms.totalMarks, halfDays: ms.halfDays, balance: yr.balance, cl: yr.cl.bal, el: yr.el.bal, lwp: yr.lwp,
+          totalMarks: ms.totalMarks, halfDays: ms.halfDays, balance: yr.balance, split: balanceLine(yr), lwp: yr.lwp,
           office: wk.office, worked: wk.office + wk.wfh, hours: wk.hours,
         },
         coming: coming.slice(0, 4),

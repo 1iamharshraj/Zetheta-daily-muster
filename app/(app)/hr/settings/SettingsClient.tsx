@@ -1,9 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { Avatar, Chip, Modal, useAction } from '@/components/ui';
-import { saveSettings, addPerson, updatePerson, approvePending, linkPending, removePending, resetPassword, resetTotp, unlinkAccount } from '@/app/actions/settings';
+import { saveSettings, saveLeaveTypes, addPerson, updatePerson, approvePending, linkPending, removePending, resetPassword, resetTotp, unlinkAccount } from '@/app/actions/settings';
 import { METRICS, WORKTYPE } from '@/lib/constants';
 import type { Settings } from '@/lib/settings';
+import { LWP, type LeaveType } from '@/lib/leave';
 import type { WorkType } from '@/lib/db/schema';
 
 const mask = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 8); let o = d.slice(0, 2); if (d.length > 2) o += '-' + d.slice(2, 4); if (d.length > 4) o += '-' + d.slice(4); return o; };
@@ -24,8 +25,8 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
       <div className="form" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))' }}>
         {time('officeStart', 'Day starts')}{num('graceMin', 'Grace period (min)')}{num('latesPerHalfDay', 'Late marks per half-day cut', 1)}
         {num('severeLateMin', 'Half day if later than (min)', 1)}{time('planBy', 'Own tasks added by')}{time('eodBy', 'Summary due by')}
-        {num('officeDaysPerWeek', 'Office days per week')}{num('weeklyHours', 'Hours per week', 1)}{num('casualLeave', 'Casual leave per year')}
-        {num('earnedLeave', 'Earned leave per year')}{num('dailyMaxHours', 'Overtime after (hours/day)', 1, 0.5)}{num('weeklyMaxHours', 'Max hours per week', 1)}
+        {num('officeDaysPerWeek', 'Office days per week')}{num('weeklyHours', 'Hours per week', 1)}
+        {num('dailyMaxHours', 'Overtime after (hours/day)', 1, 0.5)}{num('weeklyMaxHours', 'Max hours per week', 1)}
         <label>Leave year starts<select value={v.leaveYearStartMonth} onChange={(e) => set('leaveYearStartMonth', +e.target.value)}>
           {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
         <label>Rules count from<input type="text" inputMode="numeric" placeholder="dd-mm-yyyy" maxLength={10} value={v.goLive} onChange={(e) => set('goLive', mask(e.target.value))} /></label>
@@ -44,6 +45,49 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
           </div></div>
       </div>
       <div className="row end"><button className="btn primary" disabled={pending} onClick={() => run(() => saveSettings(v as unknown as Record<string, unknown>))}>Save rules</button></div>
+    </section>
+  );
+}
+
+type LT = LeaveType & { key: string };
+
+/** Settings → Leave types: add, rename, set days, retire. LWP is built in. */
+export function LeaveTypesForm({ types }: { types: LeaveType[] }) {
+  const init = types.map((x) => ({ ...x, key: x.id }));
+  const [v, setV] = useState<LT[]>(init);
+  const { run, pending } = useAction();
+  const dirty = JSON.stringify(v) !== JSON.stringify(init);
+  const set = (i: number, p: Partial<LT>) => setV((o) => o.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const move = (i: number) => setV((o) => { const n = [...o]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; });
+  const add = () => setV((o) => [...o, { id: '', key: 'new' + Date.now(), name: '', code: '', days: 0, absorb: false, noNotice: false, note: '', active: true }]);
+  return (
+    <section className="card" id="leave-types"><div className="sec-h"><h3>Leave types</h3><span className="count">days per leave year · everyone sees these on the Rules page</span></div>
+      <div className="lt-list">
+        <div className="lt-row lt-head" aria-hidden><span>Name</span><span>Code</span><span>Days / year</span><span title="Late-mark cuts and absences are taken from this type, top to bottom, before they become leave without pay">Covers cuts</span><span title="Can be taken on the day without counting as unplanned">No notice needed</span><span title="Untick to stop new requests. Past leave keeps counting.">Offered</span><span /></div>
+        {v.map((x, i) => (
+          <div className="lt-row" key={x.key}>
+            <input type="text" aria-label="Leave type name" placeholder="e.g. Medical leave" maxLength={40} value={x.name} onChange={(e) => set(i, { name: e.target.value })} />
+            <input type="text" aria-label="Code" placeholder="ML" maxLength={5} value={x.code} onChange={(e) => set(i, { code: e.target.value.toUpperCase() })} />
+            <input type="number" aria-label="Days per year" min={0} max={365} step={0.5} value={String(x.days)} onChange={(e) => set(i, { days: e.target.value === '' ? 0 : +e.target.value })} />
+            <label className="chk"><input type="checkbox" aria-label="Covers late-mark cuts and absences" checked={x.absorb} onChange={(e) => set(i, { absorb: e.target.checked })} /><span className="lt-m">Covers cuts</span></label>
+            <label className="chk"><input type="checkbox" aria-label="No notice needed" checked={x.noNotice} onChange={(e) => set(i, { noNotice: e.target.checked })} /><span className="lt-m">No notice</span></label>
+            <label className="chk"><input type="checkbox" aria-label="Offered" checked={x.active} onChange={(e) => set(i, { active: e.target.checked })} /><span className="lt-m">Offered</span></label>
+            <span className="row gap">
+              <button className="btn sm" title="Move up (cuts are taken top to bottom)" aria-label={`Move ${x.name || 'type'} up`} disabled={i === 0} onClick={() => move(i)}>↑</button>
+              <button className="btn sm" title={x.id ? 'Remove (only if never used)' : 'Remove'} aria-label={`Remove ${x.name || 'type'}`} onClick={() => setV((o) => o.filter((_, j) => j !== i))}>✕</button>
+            </span>
+            <input className="lt-note" type="text" aria-label="Note shown when applying" placeholder="Note shown when applying (optional), e.g. Medical certificate needed for 3+ days" maxLength={160} value={x.note} onChange={(e) => set(i, { note: e.target.value })} />
+          </div>
+        ))}
+        <div className="lt-row lt-fixed"><span>{LWP.name}</span><span>{LWP.code}</span><span>No limit</span><span className="muted" style={{ gridColumn: 'span 4' }}>Built in. Used when a balance runs out, and for cuts not covered above.</span></div>
+      </div>
+      <div className="row between" style={{ marginTop: 10 }}>
+        <button className="btn sm" onClick={add} disabled={v.length >= 12}>+ Add leave type</button>
+        <span className="row gap">
+          {dirty && <button className="btn sm" onClick={() => setV(init)}>Undo changes</button>}
+          <button className="btn primary" disabled={pending || !dirty} onClick={() => run(() => saveLeaveTypes(v.map(({ key: _k, ...x }) => x)))}>Save leave types</button>
+        </span>
+      </div>
     </section>
   );
 }

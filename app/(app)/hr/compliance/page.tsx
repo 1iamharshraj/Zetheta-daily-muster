@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { entText } from '@/lib/leave';
 import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, team, getAllHr, loadDays, getConfig } from '@/lib/data';
 import { monthSummary } from '@/lib/rules';
@@ -37,7 +38,7 @@ export default async function CompliancePage() {
     { k: 'hours', th: 0, t: 'Working hours and overtime', law: 'OSH Code 2020', f: 'Ongoing',
       w: <>No more than {s.weeklyMaxHours} hours a week. Overtime only with the employee’s consent, paid at twice the normal rate. <b>{otDays}</b> overtime day{otDays === 1 ? '' : 's'} recorded this month (over {s.dailyMaxHours} h).</> },
     { k: 'leave', th: 10, t: 'Annual leave with wages', law: 'OSH Code 2020', f: 'Yearly',
-      w: `At least 1 day for every 20 days worked once an employee has worked 180 days in the year; carry forward up to 30 days; unused leave paid out on exit. Your policy (${s.casualLeave} casual + ${s.earnedLeave} earned days) is more generous. Make sure late-mark cuts never take anyone below the legal minimum.` },
+      w: `At least 1 day for every 20 days worked once an employee has worked 180 days in the year; carry forward up to 30 days; unused leave paid out on exit. Your policy (${entText(s)}) is more generous. Make sure late-mark cuts never take anyone below the legal minimum.` },
     { k: 'mlwf', th: 5, t: 'Maharashtra Labour Welfare Fund', law: 'Maharashtra Labour Welfare Fund Act 1953 (amended 2024)', f: 'Half-yearly', w: '₹25 from each employee and ₹75 from the company, for June and December. Deduct from June and December wages, pay by 15 July and 15 January, and file Form A-1 by 31 July and 31 January. Managerial staff are excluded.' },
     { k: 'pt', th: 0, t: 'Professional Tax', law: 'Maharashtra State Tax on Professions Act 1975', f: 'Monthly and yearly', w: 'The company pays its own PT under its enrolment certificate (PTEC) every year by 30 June. Deduct PT from salaries each month as per the slab and pay it under the registration certificate (PTRC).' },
     { k: 'esic', th: 10, t: 'ESIC (health insurance)', law: 'Code on Social Security 2020', f: 'Monthly', need: esicN > 0 || wageUnknown > 0,

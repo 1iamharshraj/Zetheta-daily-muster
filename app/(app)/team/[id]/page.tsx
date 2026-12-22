@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople, getHr, getWeeks, getAssigned } from '@/lib/data';
 import { AssignTask, AssignedList } from '@/components/AssignTask';
-import { monthSummary, yearSummary, weekSummary, leaveYearStart, leaveYearEnd, tPct, tDone, leavePlanned } from '@/lib/rules';
+import { monthSummary, yearSummary, weekSummary, leaveYearStart, leaveYearEnd, tPct, tDone, leavePlanned, balanceLine } from '@/lib/rules';
 import { addD, addMonth, fmtMonth, monday, monthOf, num } from '@/lib/time';
 import { shortName } from '@/lib/names';
 import { SENIOR } from '@/lib/constants';
@@ -32,7 +32,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const name = shortName(p.fullName);
   const list = ms.cells.slice().reverse().filter((c) => c.k <= today && (c.rec || c.i.absent)).map((c) => ({
     k: c.k, i: c.i, rec: c.rec ?? null,
-    planned: c.rec?.leave ? leavePlanned(c.rec.leave, c.k) : true,
+    planned: c.rec?.leave ? leavePlanned(c.rec.leave, c.k, s) : true,
   }));
   return (
     <>
@@ -60,7 +60,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             <div><dt>Office · WFH · Remote · Event</dt><dd>{ms.office} · {ms.wfh} · {ms.remote} · {ms.meeting}</dd></div>
             <div><dt>Avg hours</dt><dd>{ms.hoursDays ? (ms.hours / ms.hoursDays).toFixed(1) : '—'}</dd></div>
             <div><dt>Tasks done</dt><dd>{ms.tAll ? Math.round((100 * ms.tDone) / ms.tAll) + '%' : '—'}</dd><small>{ms.tDone} of {ms.tAll}</small></div>
-            <div className={yr.lwp ? 'badv' : ''}><dt>Leave balance</dt><dd>{num(yr.balance)}</dd><small>{num(yr.cl.bal)} CL · {num(yr.el.bal)} EL{yr.lwp ? ' · ' + num(yr.lwp) + ' LWP' : ''}</small></div>
+            <div className={yr.lwp ? 'badv' : ''}><dt>Leave balance</dt><dd>{num(yr.balance)}</dd><small>{balanceLine(yr, true)}{yr.lwp ? ' · ' + num(yr.lwp) + ' LWP' : ''}</small></div>
             <div className={ms.otDays ? 'warnv' : ''}><dt>Overtime</dt><dd>{ms.otHours.toFixed(1)} h</dd><small>{ms.otDays} day(s) over {s.dailyMaxHours} h</small></div>
           </dl>
         </section>

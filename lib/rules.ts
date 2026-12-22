@@ -4,7 +4,8 @@
  */
 import type { Settings } from './settings';
 import type { Mode, Task, LateStatus, LeaveKind, LeaveStatus, Target, WorkType } from './db/schema';
-import { MODES, LKIND } from './constants';
+import { MODES } from './constants';
+import { findType, paidTypes } from './leave';
 import { addD, dim, dow, hm2m, keyOf, minsOf, addMonth } from './time';
 
 export type PersonLite = { id: number; type: WorkType };
@@ -29,10 +30,14 @@ export const holidayName = (s: Settings, k: string) => {
 };
 export const gameSet = (s: Settings) => new Set((s.gamesdays || []).map((h) => String(h).slice(0, 10)));
 
-/** R9: applied at least one day before = planned. HR-entered leave (approving an absence) counts as planned. */
-export const leavePlanned = (lv: LeaveLite | null | undefined, k: string) => {
+/**
+ * R9: applied at least one day before = planned. HR-entered leave (approving an absence) counts as planned,
+ * and so do leave types HR marks as needing no notice (e.g. medical).
+ */
+export const leavePlanned = (lv: LeaveLite | null | undefined, k: string, s?: Pick<Settings, 'leaveTypes'>) => {
   if (!lv) return true;
   if (lv.source === 'hr') return true;
+  if (s && findType(s, lv.kind)?.noNotice) return true;
   return lv.appliedAt ? keyOf(lv.appliedAt) < k : false;
 };
 /** Pending and approved leave both count (pending reserves the balance until HR decides). */
@@ -67,7 +72,7 @@ export type DayInfo = ReturnType<typeof dayInfo>;
 
 export function dayInfo(s: Settings, p: PersonLite | null, k: string, rec: DayRec | null | undefined, today: string) {
   const i = {
-    label: '', mcls: '', cls: '', leave: 0, half: false, unplanned: false, leavePending: false, leaveKind: 'casual' as LeaveKind,
+    label: '', mcls: '', cls: '', leave: 0, half: false, unplanned: false, leavePending: false, leaveKind: '' as LeaveKind,
     absent: 0, late: false, severe: false, lateMins: 0, excusedLate: false, mode: null as Mode | null,
     office: false, wfh: false, remote: false, meeting: false, hours: 0, ot: 0, worked: false, eodMissing: false,
     tasks: [0, 0] as [number, number], planned: false, manual: false, edited: false,
@@ -75,8 +80,8 @@ export function dayInfo(s: Settings, p: PersonLite | null, k: string, rec: DayRe
   if (rec?.plan) i.tasks = [rec.plan.filter((x) => x.status === 'done').length, rec.plan.length];
   const wd = isWorkday(s, k), lv = liveLeave(rec?.leave), gd = gameSet(s).has(k);
   if (lv) {
-    i.leave = lv.half ? 0.5 : 1; i.half = lv.half; i.unplanned = !leavePlanned(lv, k);
-    i.leaveKind = LKIND[lv.kind] ? lv.kind : 'casual'; i.leavePending = lv.status === 'pending';
+    i.leave = lv.half ? 0.5 : 1; i.half = lv.half; i.unplanned = !leavePlanned(lv, k, s);
+    i.leaveKind = lv.kind || 'casual'; i.leavePending = lv.status === 'pending';
   }
   if (rec?.checkInAt) {
     i.worked = true;
@@ -122,10 +127,12 @@ export function monthSummary(s: Settings, p: PersonLite | null, days: Days, ym: 
   const r = {
     lateMarks: 0, severe: 0, eodMissing: 0, leave: 0, unplanned: 0, absent: 0, office: 0, wfh: 0, remote: 0, meeting: 0,
     hours: 0, hoursDays: 0, tDone: 0, tAll: 0, worked: 0, eodDone: 0, metrics: {} as Record<string, number>,
-    cells: [] as { k: string; i: DayInfo; rec?: DayRec }[], lvCL: 0, lvEL: 0, lvLWP: 0, otHours: 0, otDays: 0,
+    cells: [] as { k: string; i: DayInfo; rec?: DayRec }[],
+    /** Leave taken so far this month, by leave type id. */
+    lv: {} as Record<string, number>, otHours: 0, otDays: 0,
     eodMarks: 0, totalMarks: 0, halfDays: 0, used: 0,
     /** Leave booked for later this month (pending or approved). It already comes off the balance. */
-    booked: 0, bkCL: 0, bkEL: 0, bkLWP: 0,
+    booked: 0, bk: {} as Record<string, number>,
   };
   for (let d = 1; d <= n; d++) {
     const k = `${ym}-${String(d).padStart(2, '0')}`, rec = days[k], i = dayInfo(s, p, k, rec, today);
@@ -135,7 +142,7 @@ export function monthSummary(s: Settings, p: PersonLite | null, days: Days, ym: 
     if (k < s.goLive) continue; // R13: practice period
     if (k > today) {
       // Booked leave reserves the balance as soon as it's applied for (pending or approved).
-      if (i.leave) { r.booked += i.leave; if (i.leaveKind === 'earned') r.bkEL += i.leave; else if (i.leaveKind === 'lwp') r.bkLWP += i.leave; else r.bkCL += i.leave; }
+      if (i.leave) { r.booked += i.leave; r.bk[i.leaveKind] = (r.bk[i.leaveKind] || 0) + i.leave; }
       continue;
     }
     if (i.late) r.lateMarks++;
@@ -144,7 +151,7 @@ export function monthSummary(s: Settings, p: PersonLite | null, days: Days, ym: 
     r.leave += i.leave;
     if (i.leave && i.unplanned) r.unplanned += i.leave;
     r.absent += i.absent;
-    if (i.leave) { if (i.leaveKind === 'earned') r.lvEL += i.leave; else if (i.leaveKind === 'lwp') r.lvLWP += i.leave; else r.lvCL += i.leave; }
+    if (i.leave) r.lv[i.leaveKind] = (r.lv[i.leaveKind] || 0) + i.leave;
     if (i.ot > 0.01) { r.otHours += i.ot; r.otDays++; }
     if (i.office) r.office++;
     if (i.wfh) r.wfh++;
@@ -163,27 +170,42 @@ export function monthSummary(s: Settings, p: PersonLite | null, days: Days, ym: 
 
 export type YearSummary = ReturnType<typeof yearSummary>;
 
-/** R8/R15: leave-year balances. Cuts and absences consume casual, then earned, then LWP. */
+/** Leave taken by type that is paid (everything except LWP), for payroll. */
+export const paidLeave = (ms: Pick<MonthSummary, 'lv'>) => Object.entries(ms.lv).reduce((a, [k, n]) => (k === 'lwp' ? a : a + n), 0);
+
+/**
+ * R8/R15: leave-year balances per configured leave type. Late-mark cuts and absences come out of the
+ * types marked "absorb", in list order; whatever is left, and any type taken beyond its days, is LWP.
+ * Leave of a type that no longer exists also counts as LWP.
+ */
 export function yearSummary(s: Settings, p: PersonLite | null, days: Days, today: string, openingEL = 0) {
   const y = +today.slice(0, 4), m = +today.slice(5, 7), sm = +s.leaveYearStartMonth || 4;
   let ym = `${m >= sm ? y : y - 1}-${String(sm).padStart(2, '0')}`;
-  let cl = 0, el = 0, lwpL = 0, charge = 0, used = 0;
+  const taken: Record<string, number> = {};
+  let charge = 0, used = 0;
   // Past months count what happened; later months of the leave year add only booked leave.
   const end = addMonth(ym, 11);
   while (ym <= end) {
     const ms = monthSummary(s, p, days, ym, today);
-    cl += ms.lvCL + ms.bkCL; el += ms.lvEL + ms.bkEL; lwpL += ms.lvLWP + ms.bkLWP; charge += ms.absent + ms.halfDays * 0.5; used += ms.used;
+    for (const src of [ms.lv, ms.bk]) for (const k in src) taken[k] = (taken[k] || 0) + src[k];
+    charge += ms.absent + ms.halfDays * 0.5; used += ms.used;
     ym = addMonth(ym, 1);
   }
-  const clEnt = +s.casualLeave || 0, elEnt = (+s.earnedLeave || 0) + (+openingEL || 0);
-  let clU = cl, elU = el, lwp = lwpL, rem = charge;
-  const c1 = Math.min(rem, Math.max(0, clEnt - clU)); clU += c1; rem -= c1;
-  const c2 = Math.min(rem, Math.max(0, elEnt - elU)); elU += c2; rem -= c2;
+  const defs = paidTypes(s);
+  const rows = defs.map((t) => ({ id: t.id, name: t.name, code: t.code, active: t.active, absorb: t.absorb, ent: (+t.days || 0) + (t.id === 'earned' ? +openingEL || 0 : 0), u: taken[t.id] || 0 }));
+  let lwp = taken.lwp || 0, rem = charge;
+  for (const k in taken) if (k !== 'lwp' && !defs.some((t) => t.id === k)) lwp += taken[k];
+  for (const r of rows) if (r.absorb) { const c = Math.min(rem, Math.max(0, r.ent - r.u)); r.u += c; rem -= c; }
   lwp += rem;
-  lwp += Math.max(0, clU - clEnt) + Math.max(0, elU - elEnt);
-  const clB = Math.max(0, clEnt - clU), elB = Math.max(0, elEnt - elU);
-  return { used, charge, cl: { ent: clEnt, used: Math.min(clU, clEnt), bal: clB }, el: { ent: elEnt, used: Math.min(elU, elEnt), bal: elB }, lwp, balance: clB + elB };
+  for (const r of rows) lwp += Math.max(0, r.u - r.ent);
+  const types = rows.map((r) => ({ id: r.id, name: r.name, code: r.code, active: r.active, ent: r.ent, used: Math.min(r.u, r.ent), bal: Math.max(0, r.ent - r.u) }));
+  const by = Object.fromEntries(types.map((t) => [t.id, t]));
+  return { used, charge, types, by, lwp, balance: types.reduce((a, t) => a + t.bal, 0) };
 }
+
+/** "3 casual · 18 earned · 7 medical" */
+export const balanceLine = (yr: Pick<YearSummary, 'types'>, short = false) =>
+  yr.types.filter((t) => t.active || t.bal < t.ent).map((t) => `${+t.bal.toFixed(1)} ${short ? t.code : t.name.replace(/\s*leave$/i, '').toLowerCase()}`).join(' · ');
 
 export function weekSummary(s: Settings, p: PersonLite | null, days: Days, mon: string, today: string) {
   const w = { office: 0, wfh: 0, hours: 0, metrics: {} as Record<string, number>, days: [] as { k: string; i: DayInfo; rec?: DayRec }[] };

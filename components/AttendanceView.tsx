@@ -7,7 +7,8 @@ import { addD, addMonth, dow, fmtLong, fmtMonth, fmtShort, hmOf, hrs, monthOf, n
 import { MODES } from '@/lib/constants';
 import { isWorkday, gameSet, type MonthSummary, type DayRec } from '@/lib/rules';
 import type { Settings } from '@/lib/settings';
-import { leaveHint } from './LeaveModal';
+import { defaultKind } from '@/lib/leave';
+import { leaveHint, LeaveKindSelect } from './LeaveModal';
 import { PracticeNote } from './PracticeNote';
 
 export const canEditDay = (today: string, k: string) => k >= addMonth(monthOf(today), -1) + '-01' && k <= addD(today, 90);
@@ -101,7 +102,7 @@ function DayEditor({ k, rec, today, s, type, onClose }: { k: string; rec?: DayRe
   const srvOut = !!(rec?.checkOutAt && rec.checkOutSrc === 'server');
   const [v, setV] = useState<EditInput>({
     k, st: curStatus(rec), ci: hmOf(rec?.checkInAt), co: hmOf(rec?.checkOutAt),
-    note: rec?.meetingNote || '', reason: rec?.leave?.reason || '', sum: rec?.eod || '', kind: rec?.leave?.kind || 'casual',
+    note: rec?.meetingNote || '', reason: rec?.leave?.reason || '', sum: rec?.eod || '', kind: rec?.leave?.kind || defaultKind(s),
   });
   const set = (p: Partial<EditInput>) => setV((o) => ({ ...o, ...p }));
   const { run, pending } = useAction();
@@ -109,10 +110,7 @@ function DayEditor({ k, rec, today, s, type, onClose }: { k: string; rec?: DayRe
   if (curStatus(rec) && !srvIn) opts.push('none');
   const st = v.st, work = ['office', 'wfh', 'remote', 'meeting'].includes(st);
   const liveNow = isT && !rec?.checkInAt && (work || st === 'half');
-  const kindSel = (
-    <label className="fl">Leave from<select value={v.kind} onChange={(e) => set({ kind: e.target.value as EditInput['kind'] })}>
-      <option value="casual">Casual leave</option><option value="earned">Earned leave</option><option value="lwp">Leave without pay</option></select></label>
-  );
+  const kindSel = <LeaveKindSelect s={s} value={v.kind || defaultKind(s)} onChange={(x) => set({ kind: x })} cls="fl" />;
   let body: React.ReactNode;
   if (!st) body = <p className="hint">Pick what this day was (or will be).</p>;
   else if (st === 'none') body = <p className="hint">{fut ? 'Removes your plan or leave for this day.' : 'Removes the manual entry for this day.'}</p>;
@@ -123,7 +121,7 @@ function DayEditor({ k, rec, today, s, type, onClose }: { k: string; rec?: DayRe
     </>) : (<>
       {kindSel}
       <label className="fl">Reason <span className="muted">(optional)</span><input type="text" maxLength={120} value={v.reason} onChange={(e) => set({ reason: e.target.value })} /></label>
-      <p className="hint">{leaveHint(s, today, k)}</p>
+      <p className="hint">{leaveHint(s, today, k, v.kind)}</p>
     </>);
   } else if (liveNow) {
     body = <><p className="hint">Today is recorded live: use Clock in on Home. You can still mark today as leave here.</p><Link className="btn primary" href="/home" onClick={onClose}>Go to Clock in</Link></>;

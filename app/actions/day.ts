@@ -1,5 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
+import { applyTypes, defaultKind } from '@/lib/leave';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionUser } from '@/lib/auth';
@@ -147,7 +148,9 @@ export async function applyLeave(input: { from: string; to: string; half: boolea
   const s = await getSettings();
   const { from, half } = input;
   const to = input.to || from;
-  const kind: LeaveKind = ['casual', 'earned', 'lwp'].includes(input.kind) ? input.kind : 'casual';
+  const lt = applyTypes(s).find((x) => x.id === input.kind);
+  if (!lt) return { error: 'Pick a leave type.' };
+  const kind: LeaveKind = lt.id;
   const reason = String(input.reason || '').trim().slice(0, 160);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || from < today) return { error: 'Pick today or a later start date.' };
   if (to < from) return { error: 'The end date is before the start date.' };
@@ -165,7 +168,7 @@ export async function applyLeave(input: { from: string; to: string; half: boolea
   await db.insert(t.leaves).values(ks.map((date) => ({ personId: me.id, date, half, kind, reason, appliedAt: nowIso, status: 'pending' as const })));
   await notifyHr('leave', `${shortName(me.fullName)} applied for leave`, `${ks.length} day${ks.length > 1 ? 's' : ''} from ${fmtShort(ks[0])}${reason ? ': ' + reason : ''}`, '/hr');
   refresh();
-  const unplanned = keyOf(nowIso) >= ks[0];
+  const unplanned = keyOf(nowIso) >= ks[0] && !lt.noNotice;
   return { ok: `Leave requested for ${ks.length} working day${ks.length > 1 ? 's' : ''}. HR will approve it.${unplanned ? ' Same-day leave counts as unplanned.' : ''}` };
 }
 
@@ -196,7 +199,8 @@ export async function editDay(v: EditInput): Promise<R> {
   const reason = String(v.reason || '').trim().slice(0, 160);
   const note = String(v.note || '').trim().slice(0, 120);
   const edit = (r: string) => ({ reason: r, by: me.id, at: nowIso, status: 'pending' as const, prev: snapshot(day) });
-  const kind: LeaveKind = v.kind && ['casual', 'earned', 'lwp'].includes(v.kind) ? v.kind : 'casual';
+  // Any active type, or the type the day's leave already has (even if HR has since retired it).
+  const kind: LeaveKind = v.kind && (applyTypes(s).some((x) => x.id === v.kind) || v.kind === lv?.kind) ? v.kind : lv?.kind || defaultKind(s);
 
   const cancelLive = async () => { if (lv) await db.update(t.leaves).set({ status: 'cancelled' }).where(eq(t.leaves.id, lv.id)); };
   const requestLeave = async (half: boolean) => {

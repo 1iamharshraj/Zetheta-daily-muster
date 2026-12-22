@@ -4,7 +4,7 @@ import { today as getToday, getSettings, loadDays, getPeople, getAllHr, getLeave
 import { AssignTask, AssignedList } from '@/components/AssignTask';
 import { monthSummary, yearSummary, leaveYearStart, leaveYearEnd, leavePlanned } from '@/lib/rules';
 import { addD, monthOf, addMonth, num } from '@/lib/time';
-import { LKIND } from '@/lib/constants';
+import { paidTypes, typeName } from '@/lib/leave';
 import { shortName } from '@/lib/names';
 import { profilePct } from '@/lib/profile';
 import { Topbar } from '@/components/Shell';
@@ -30,8 +30,8 @@ export default async function HrDesk() {
   pendingRaw.forEach((l) => { const g = `${l.personId}|${l.appliedAt}|${l.kind}|${l.half}`; groups.set(g, [...(groups.get(g) || []), l]); });
   const requests: LeaveReq[] = [...groups.values()].map((ls) => ({
     ids: ls.map((l) => l.id), personId: ls[0].personId, name: nm(ls[0].personId), photo: byId.get(ls[0].personId)?.photo || null,
-    from: ls[0].date, to: ls[ls.length - 1].date, n: ls.length, half: ls[0].half, kind: LKIND[ls[0].kind], reason: ls[0].reason,
-    planned: leavePlanned(ls[0], ls[0].date),
+    from: ls[0].date, to: ls[ls.length - 1].date, n: ls.length, half: ls[0].half, kind: typeName(s, ls[0].kind), reason: ls[0].reason,
+    planned: leavePlanned(ls[0], ls[0].date, s),
   })).sort((a, b) => (a.from < b.from ? -1 : 1));
 
   const upcoming = lvs.filter((l) => l.status === 'approved' && l.date >= today && l.date <= addD(today, 60));
@@ -46,7 +46,7 @@ export default async function HrDesk() {
         if (c.k < addD(today, -30) || c.k >= today) return;
         const lv = c.rec?.leave && ['approved', 'pending'].includes(c.rec.leave.status) ? c.rec.leave : null;
         if (c.i.absent && !lv) absences.push({ personId: p.id, name: shortName(p.fullName), photo: p.photo, k: c.k, kind: 'absent', label: c.rec?.spot === 'no' ? 'Not in office at spot check' : 'No check-in, no leave' });
-        else if (lv && c.i.unplanned) absences.push({ personId: p.id, name: shortName(p.fullName), photo: p.photo, k: c.k, kind: 'unplanned', label: `${lv.half ? 'Half day' : 'Full day'} · ${LKIND[lv.kind]}${lv.reason ? ' · ' + lv.reason : ''}` });
+        else if (lv && c.i.unplanned) absences.push({ personId: p.id, name: shortName(p.fullName), photo: p.photo, k: c.k, kind: 'unplanned', label: `${lv.half ? 'Half day' : 'Full day'} · ${typeName(s, lv.kind)}${lv.reason ? ' · ' + lv.reason : ''}` });
       });
     }
     Object.values(days).forEach((d) => {
@@ -101,15 +101,15 @@ export default async function HrDesk() {
           <AssignedList today={today} rows={assigned.filter((a) => byId.has(a.personId)).map((a) => ({ ...a, name: nm(a.personId) }))} />
         </div>
         <HrDeskLists requests={requests} absences={absences} edits={edits}
-          upcoming={upcoming.map((l) => ({ id: l.id, personId: l.personId, name: nm(l.personId), photo: byId.get(l.personId)?.photo || null, k: l.date, half: l.half, kind: LKIND[l.kind], reason: l.reason, planned: leavePlanned(l, l.date) }))} />
+          upcoming={upcoming.map((l) => ({ id: l.id, personId: l.personId, name: nm(l.personId), photo: byId.get(l.personId)?.photo || null, k: l.date, half: l.half, kind: typeName(s, l.kind), reason: l.reason, planned: leavePlanned(l, l.date, s) }))} />
         <section className="card"><div className="sec-h"><h3>Leave balances</h3><a className="btn sm" href="/api/registers/leave"><Icon n="dl" /> Leave register</a></div>
           <div className="tbl" style={{ border: 0 }}><table>
-            <thead><tr><th className="nm">Employee</th><th>Casual left</th><th>Earned left</th><th>Without pay</th></tr></thead>
+            <thead><tr><th className="nm">Employee</th>{paidTypes(s).map((t) => <th key={t.id} title={t.name}>{t.code} left</th>)}<th>Without pay</th></tr></thead>
             <tbody>{ppl.map((p) => {
               const yr = yearSummary(s, p, daysMap.get(p.id)!, today, +(hrAll.get(p.id)?.job?.openingEL || 0));
               return (
                 <tr key={p.id}><td className="nm"><Link href={`/team/${p.id}`}>{shortName(p.fullName)}</Link> <small className="muted">{p.empNo}</small></td>
-                  <td>{num(yr.cl.bal)} / {num(yr.cl.ent)}</td><td>{num(yr.el.bal)} / {num(yr.el.ent)}</td><td className={yr.lwp ? 'sum bad' : ''}>{num(yr.lwp)}</td></tr>
+                  {yr.types.map((t) => <td key={t.id}>{num(t.bal)} / {num(t.ent)}</td>)}<td className={yr.lwp ? 'sum bad' : ''}>{num(yr.lwp)}</td></tr>
               );
             })}</tbody>
           </table></div>

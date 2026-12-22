@@ -26,7 +26,7 @@ type D = {
   leave: null | { half: boolean; status: string; planned: boolean };
   carry: { from: string | null; count: number };
   goals: { pct: number | null; comment: string; items: { text: string; done: number; goal: number }[] };
-  glance: { totalMarks: number; halfDays: number; balance: number; cl: number; el: number; lwp: number; office: number; worked: number; hours: number };
+  glance: { totalMarks: number; halfDays: number; balance: number; split: string; lwp: number; office: number; worked: number; hours: number };
   coming: { k: string; name: string; sub: string }[];
   profilePct: number;
   selfTasks: boolean;
@@ -48,7 +48,7 @@ function HeroArt({ hr }: { hr: number }) {
     return (
       <div className="hello-art" aria-hidden="true"><svg viewBox="0 0 120 120">
         <g className="sunray" stroke="#FFD27A" strokeWidth="4" strokeLinecap="round" opacity=".9">
-          {Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return <line key={i} x1={60 + Math.cos(a) * 34} y1={60 + Math.sin(a) * 34} x2={60 + Math.cos(a) * 48} y2={60 + Math.sin(a) * 48} />; })}
+          {Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; const r = (n: number) => Math.round(n * 100) / 100; return <line key={i} x1={r(60 + Math.cos(a) * 34)} y1={r(60 + Math.sin(a) * 34)} x2={r(60 + Math.cos(a) * 48)} y2={r(60 + Math.sin(a) * 48)} />; })}
         </g>
         <circle cx="60" cy="60" r="24" fill="#FAA719" /><circle cx="60" cy="60" r="24" fill="url(#sg)" />
         <defs><radialGradient id="sg" cx=".35" cy=".35"><stop offset="0" stopColor="#FFE3A3" /><stop offset="1" stopColor="#F47625" stopOpacity=".2" /></radialGradient></defs>
@@ -335,7 +335,7 @@ function Glance({ d }: { d: D }) {
           <dt>Late marks</dt><dd>{g.totalMarks}<span className="lmdots" aria-hidden="true">{Array.from({ length: N }, (_, j) => (j < cur ? '●' : '○')).join('')}</span></dd>
           <small>{g.totalMarks ? `${N - cur} more = half-day cut` : 'this month'}</small></div>
         <div className={(g.lwp ? 'badv ' : '') + 'clickable'} onClick={() => router.push('/leave')}>
-          <dt>Leave left</dt><dd>{num(g.balance)}</dd><small>{num(g.cl)} casual · {num(g.el)} earned{g.lwp ? ' · ' + num(g.lwp) + ' unpaid' : ''}</small></div>
+          <dt>Leave left</dt><dd>{num(g.balance)}</dd><small>{g.split}{g.lwp ? ' · ' + num(g.lwp) + ' unpaid' : ''}</small></div>
         {d.type === 'hybrid'
           ? <div className={g.office < od ? 'warnv' : ''}><dt>Office days</dt><dd>{g.office}/{od}</dd><small>this week · events count</small></div>
           : <div><dt>Days worked</dt><dd>{g.worked}</dd><small>this week</small></div>}

@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getMe } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople, getAllHr, audit } from '@/lib/data';
-import { dayInfo, monthSummary, yearSummary, leaveYearStart, type DayInfo } from '@/lib/rules';
+import { dayInfo, monthSummary, yearSummary, leaveYearStart, paidLeave, type DayInfo } from '@/lib/rules';
+import { allTypes, typeCode } from '@/lib/leave';
+import type { Settings } from '@/lib/settings';
 import { dim, dmy, hmOf, monthOf, fmtMonth } from '@/lib/time';
 import { profilePct } from '@/lib/profile';
 
@@ -10,11 +12,11 @@ export const dynamic = 'force-dynamic';
 const csv = (rows: (string | number | null | undefined)[][]) =>
   '﻿' + rows.map((r) => r.map((c) => { const s = c == null ? '' : String(c); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 
-function codeOf(i: DayInfo) {
+function codeOf(s: Settings, i: DayInfo) {
   if (i.mcls === 'm-hol' && !i.worked) return 'H';
   if (i.mcls === 'm-off' && !i.worked) return 'WO';
   if (i.absent) return 'A';
-  const lk = ({ casual: 'CL', earned: 'EL', lwp: 'LWP' } as const)[i.leaveKind] || '';
+  const lk = i.leave ? typeCode(s, i.leaveKind) : '';
   if (i.leave === 1) return lk;
   let c = i.office ? 'P' : i.wfh ? 'WFH' : i.remote ? 'R' : i.meeting ? 'E' : '';
   if (i.half) c = 'HD-' + lk + (c ? '/' + c : '');
@@ -54,9 +56,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       rows = [['Employee No', 'Name', ...Array.from({ length: n }, (_, d) => String(d + 1)), 'Office/WFH/Remote/Event days', 'Leave days', 'Absent', 'Late marks', 'Half-day cuts', 'Overtime hours']];
       for (const p of inMonth) {
         const ms = monthSummary(s, p, days.get(p.id)!, ym, today);
-        rows.push([p.empNo, p.fullName, ...ms.cells.map((c) => (c.k > today ? '' : codeOf(c.i))), ms.office + ms.wfh + ms.remote + ms.meeting, ms.leave, ms.absent, ms.totalMarks, ms.halfDays, ms.otHours.toFixed(2)]);
+        rows.push([p.empNo, p.fullName, ...ms.cells.map((c) => (c.k > today ? '' : codeOf(s, c.i))), ms.office + ms.wfh + ms.remote + ms.meeting, ms.leave, ms.absent, ms.totalMarks, ms.halfDays, ms.otHours.toFixed(2)]);
       }
-      rows.push([], ['Codes: P office, WFH work from home, R remote, E meeting/event, CL casual leave, EL earned leave, LWP leave without pay, HD half day, A absent, H holiday, WO weekly off, * late']);
+      rows.push([], [`Codes: P office, WFH work from home, R remote, E meeting/event, ${allTypes(s).map((t) => `${t.code} ${t.name.toLowerCase()}`).join(', ')}, HD half day, A absent, H holiday, WO weekly off, * late`]);
     } else if (kind === 'attendance') {
       name = `Zetheta_Attendance_Register_${ym}.csv`;
       rows = [['Date', 'Employee No', 'Name', 'Status', 'In', 'Out', 'Hours', 'Overtime hours', 'Late by (min)', 'Entry', 'Remarks']];
@@ -89,10 +91,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const fromY = leaveYearStart(s, today);
     const days = await loadDays(inMonth.map((p) => p.id), fromY, today); // availed = taken so far
     name = `Zetheta_Leave_Register_${dmy(today)}.csv`;
-    rows = [['Employee No', 'Name', 'Casual leave entitled', 'Casual availed', 'Casual balance', 'Earned leave entitled (incl. b/f)', 'Earned availed', 'Earned balance', 'Leave without pay', 'Leave year from']];
+    const first = yearSummary(s, null, {}, today);
+    rows = [['Employee No', 'Name', ...first.types.flatMap((t) => [`${t.name} entitled${t.id === 'earned' ? ' (incl. b/f)' : ''}`, `${t.name} availed`, `${t.name} balance`]), 'Leave without pay', 'Leave year from']];
     for (const p of inMonth) {
       const yr = yearSummary(s, p, days.get(p.id)!, today, +(hr.get(p.id)?.job?.openingEL || 0));
-      rows.push([p.empNo, p.fullName, yr.cl.ent, yr.cl.used, yr.cl.bal, yr.el.ent, yr.el.used, yr.el.bal, yr.lwp, dmy(fromY)]);
+      rows.push([p.empNo, p.fullName, ...yr.types.flatMap((t) => [t.ent, t.used, t.bal]), yr.lwp, dmy(fromY)]);
     }
   } else if (kind === 'payroll') {
     // v2 P2: month-end payroll summary.
@@ -102,7 +105,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     rows = [['Employee No', 'Name', 'Days in month', 'Days worked', 'Paid leave days', 'Absent', 'Half-day cuts', 'Leave without pay (leave year to date)', 'Overtime hours', 'Monthly wages (Rs)']];
     for (const p of inMonth) {
       const d = days.get(p.id)!, ms = monthSummary(s, p, d, ym, today), yr = yearSummary(s, p, d, to < today ? to : today, +(hr.get(p.id)?.job?.openingEL || 0));
-      rows.push([p.empNo, p.fullName, n, ms.worked, ms.lvCL + ms.lvEL, ms.absent, ms.halfDays, yr.lwp, ms.otHours.toFixed(2), hr.get(p.id)?.job?.wageMonthly || '']);
+      rows.push([p.empNo, p.fullName, n, ms.worked, paidLeave(ms), ms.absent, ms.halfDays, yr.lwp, ms.otHours.toFixed(2), hr.get(p.id)?.job?.wageMonthly || '']);
     }
   } else {
     return NextResponse.json({ error: 'Unknown register' }, { status: 404 });

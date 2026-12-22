@@ -1,6 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
-import { and, eq, sql, isNull } from 'drizzle-orm';
+import { and, eq, sql, isNull, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionHr } from '@/lib/auth';
 import type { Me } from '@/lib/auth';
@@ -11,6 +11,7 @@ import { fmtNo, renameFirst, shortName } from '@/lib/names';
 import { METRICS, defaultMetrics } from '@/lib/constants';
 import { hashPassword, tempPassword } from '@/lib/crypto';
 import type { WorkType } from '@/lib/db/schema';
+import { newTypeId, paidTypes, type LeaveType } from '@/lib/leave';
 
 type R = { ok?: string; error?: string };
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -49,8 +50,8 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
     ...prev,
     officeStart: String(v.officeStart), planBy: String(v.planBy), eodBy: String(v.eodBy),
     graceMin: n('graceMin', 0, 180), latesPerHalfDay: n('latesPerHalfDay', 1, 31), severeLateMin: n('severeLateMin', 1, 600),
-    officeDaysPerWeek: n('officeDaysPerWeek', 0, 7), weeklyHours: n('weeklyHours', 1, 80), casualLeave: n('casualLeave', 0, 60),
-    earnedLeave: n('earnedLeave', 0, 60), dailyMaxHours: n('dailyMaxHours', 1, 24), weeklyMaxHours: n('weeklyMaxHours', 1, 100),
+    officeDaysPerWeek: n('officeDaysPerWeek', 0, 7), weeklyHours: n('weeklyHours', 1, 80),
+    dailyMaxHours: n('dailyMaxHours', 1, 24), weeklyMaxHours: n('weeklyMaxHours', 1, 100),
     leaveYearStartMonth: n('leaveYearStartMonth', 1, 12), goLive, lateAppliesToWfh: !!v.lateAppliesToWfh,
     workdays: [...new Set(workdays)].sort(), holidays: hol.out!, gamesdays: gms.out!,
     reminders: { email: !!v.remindEmail, push: !!v.remindPush },
@@ -60,6 +61,43 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
   await audit(me.id, 'settings.save', null, { before: prev, after: s });
   refresh();
   return { ok: 'Rules saved.' };
+}
+
+/** Settings → Leave types. LWP is built in and never listed here. */
+export async function saveLeaveTypes(input: Partial<LeaveType>[]): Promise<R> {
+  const me = await actionHr();
+  const prev = await getSettings();
+  const old = paidTypes(prev);
+  if (!Array.isArray(input) || input.length > 12) return { error: 'Up to 12 leave types.' };
+  const out: LeaveType[] = [];
+  for (const x of input) {
+    const name = String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (name.length < 2) return { error: 'Every leave type needs a name.' };
+    const code = String(x.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+    if (!code) return { error: `${name}: add a short code, like ML.` };
+    if (code === 'LWP' || out.some((o) => o.code === code)) return { error: `The code ${code} is already used. Each type needs its own.` };
+    if (out.some((o) => o.name.toLowerCase() === name.toLowerCase())) return { error: `There are two types called ${name}.` };
+    const days = Number(x.days);
+    if (!Number.isFinite(days) || days < 0 || days > 365) return { error: `${name}: days per year must be between 0 and 365.` };
+    const keep = old.find((o) => o.id === x.id);
+    out.push({
+      id: keep ? keep.id : newTypeId(name, [...old.map((o) => o.id), ...out.map((o) => o.id)]),
+      name, code, days: Math.round(days * 2) / 2, absorb: !!x.absorb, noNotice: !!x.noNotice,
+      note: String(x.note || '').replace(/\s+/g, ' ').trim().slice(0, 160), active: x.active !== false,
+    });
+  }
+  // A type that has been used can be retired (untick "Offered") but not deleted, so history keeps its name.
+  const gone = old.filter((o) => !out.some((n) => n.id === o.id));
+  if (gone.length) {
+    const used = (await db.select({ kind: t.leaves.kind }).from(t.leaves).where(inArray(t.leaves.kind, gone.map((g) => g.id))).groupBy(t.leaves.kind)).map((r) => r.kind);
+    const blocked = gone.filter((g) => used.includes(g.id));
+    if (blocked.length) return { error: `${blocked.map((b) => b.name).join(', ')} has already been used, so it can’t be removed. Untick “Offered” to stop new requests instead.` };
+  }
+  const s: Settings = { ...prev, leaveTypes: out };
+  await setConfig('settings', s);
+  await audit(me.id, 'settings.leaveTypes', null, { before: old, after: out });
+  refresh();
+  return { ok: 'Leave types saved.' };
 }
 
 export async function saveCompliance(k: string, patch: { st?: string; date?: string; note?: string }): Promise<R> {

@@ -98,7 +98,8 @@ export const taskRequests = pgTable('task_requests', {
   decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'string' }),
 }, (t) => [index('task_requests_to_idx').on(t.toId, t.status), index('task_requests_from_idx').on(t.fromId)]);
 
-export type LeaveKind = 'casual' | 'earned' | 'lwp';
+/** A leave type id from settings.leaveTypes (e.g. 'casual', 'medical'), or 'lwp'. */
+export type LeaveKind = string;
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export const leaves = pgTable('leaves', {

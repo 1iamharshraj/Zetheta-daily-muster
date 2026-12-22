@@ -1,4 +1,4 @@
-import type { Mode, TaskStatus, LeaveKind, SeniorStatus } from './db/schema';
+import type { Mode, TaskStatus, SeniorStatus } from './db/schema';
 
 export const METRICS: Record<string, string> = {
   calls: 'Calls made', followups: 'Follow-ups', demosBooked: 'Demos booked', demosDone: 'Demos done',
@@ -18,7 +18,7 @@ export const MODES: Record<Mode, { label: string; cls: string }> = {
   remote: { label: 'Remote', cls: 'remote' }, meeting: { label: 'Meeting / Event', cls: 'event' },
 };
 export const modeLabel = (m: Mode | null | undefined) => (m === 'wfh' ? 'Work from home' : MODES[m || 'office']?.label || 'Office');
-export const LKIND: Record<LeaveKind, string> = { casual: 'Casual leave', earned: 'Earned leave', lwp: 'Leave without pay' };
+
 export const SENIOR: Record<SeniorStatus, { l: string; c: string }> = {
   track: { l: 'On track', c: 'ok' }, push: { l: 'Needs a push', c: 'warn' }, off: { l: 'Off track', c: 'bad' },
 };

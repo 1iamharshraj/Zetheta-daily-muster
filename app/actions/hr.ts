@@ -1,5 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
+import { defaultKind, findType } from '@/lib/leave';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionHr } from '@/lib/auth';
@@ -86,8 +87,10 @@ export async function correctDay(personId: number, k: string, mode: Mode, ci: st
 }
 
 /** HR-4: convert an absence to leave. */
-export async function markAbsenceLeave(personId: number, k: string, planned: boolean, kind: LeaveKind = 'casual'): Promise<R> {
+export async function markAbsenceLeave(personId: number, k: string, planned: boolean, kind?: LeaveKind): Promise<R> {
   const me = await actionHr();
+  const s = await getSettings();
+  if (!kind || !findType(s, kind)) kind = defaultKind(s);
   if (await liveLeaveOn(personId, k)) return { error: 'There’s already leave on that day.' };
   const now = (await dbNow()).toISOString();
   await db.insert(t.leaves).values({

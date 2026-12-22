@@ -5,7 +5,7 @@ import { shortName } from '@/lib/names';
 import { dmy } from '@/lib/time';
 import { emailEnabled, pushEnabled } from '@/lib/notify';
 import { Topbar } from '@/components/Shell';
-import { RulesForm, Roster, Pending, Accounts } from './SettingsClient';
+import { RulesForm, LeaveTypesForm, Roster, Pending, Accounts } from './SettingsClient';
 
 export default async function SettingsPage() {
   const me = await requireHr();
@@ -25,6 +25,7 @@ export default async function SettingsPage() {
         <div className="toolbar"><h2>Settings</h2><Link className="btn sm" href="/rules">See the rules as the team sees them</Link></div>
         <RulesForm s={{ ...s, goLive: dmy(s.goLive), holidays: s.holidays.map((h) => dmy(h.slice(0, 10)) + h.slice(10)), gamesdays: s.gamesdays.map(dmy) }}
           channels={{ email: emailEnabled(), push: pushEnabled() }} />
+        <LeaveTypesForm key={JSON.stringify(s.leaveTypes)} types={s.leaveTypes} />
         <Roster people={people} meId={me.id} superadmin={me.isSuperadmin} />
         <Accounts people={people.filter((p) => p.hasAccount)} meId={me.id} superadmin={me.isSuperadmin} />
       </main>

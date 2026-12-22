@@ -7,6 +7,7 @@ import { Topbar } from '@/components/Shell';
 import { ApplyLeaveButton } from '@/components/LeaveModal';
 import { LeaveList } from './LeaveList';
 import { PracticeNote } from '@/components/PracticeNote';
+import { absorbText, entText, typeName } from '@/lib/leave';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -17,8 +18,8 @@ export default async function LeavePage() {
   const [days, all] = await Promise.all([loadDays([me.id], from, addD(today, 400)), getLeaves([me.id], addD(from, -1), addD(today, 400))]);
   const yr = yearSummary(s, { id: me.id, type: me.type }, days.get(me.id)!, today, +(hr?.job?.openingEL || 0));
   const rows = all.filter((l) => l.status !== 'cancelled').map((l) => ({
-    id: l.id, date: l.date, half: l.half, kind: l.kind, reason: l.reason, status: l.status, hrComment: l.hrComment,
-    planned: leavePlanned({ ...l }, l.date),
+    id: l.id, date: l.date, half: l.half, kind: l.kind, kindName: typeName(s, l.kind), reason: l.reason, status: l.status, hrComment: l.hrComment,
+    planned: leavePlanned({ ...l }, l.date, s),
     cancellable: (l.status === 'pending' || l.status === 'approved') && l.date >= today,
   }));
   const up = rows.filter((r) => r.date >= today);
@@ -31,12 +32,13 @@ export default async function LeavePage() {
         <PracticeNote goLive={s.goLive} today={today} />
         <div className="toolbar"><h2>Your leave</h2><ApplyLeaveButton s={s} today={today} cls="btn primary" /></div>
         <div className="strip">
-          <div className="ok"><b>{yr.cl.bal}<small style={{ fontSize: '.9rem', color: 'var(--muted)' }}> / {yr.cl.ent}</small></b><span>Casual leave left</span></div>
-          <div className="ok"><b>{yr.el.bal}<small style={{ fontSize: '.9rem', color: 'var(--muted)' }}> / {yr.el.ent}</small></b><span>Earned leave left</span></div>
+          {yr.types.filter((t) => t.active || t.bal < t.ent).map((t) => (
+            <div key={t.id} className="ok"><b>{t.bal}<small style={{ fontSize: '.9rem', color: 'var(--muted)' }}> / {t.ent}</small></b><span>{t.name} left</span></div>
+          ))}
           <div className={yr.lwp ? 'bad' : ''}><b>{yr.lwp}</b><span>Leave without pay</span></div>
           <div><b>{live}</b><span>Upcoming</span></div>
         </div>
-        <p className="hint">Late-mark cuts and absences come out of casual leave first, then earned leave; anything beyond that is leave without pay. Requests awaiting HR already count against your balance.</p>
+        <p className="hint">Late-mark cuts and absences come out of {absorbText(s)}; anything beyond that is leave without pay. Requests awaiting HR already count against your balance.</p>
         {me.type === 'part' && <p className="note">Leave rules don’t apply to part-time work, but you can still mark days off here.</p>}
         <div className="two">
           <section className="card"><div className="sec-h"><h3>Upcoming</h3></div>
@@ -46,7 +48,7 @@ export default async function LeavePage() {
             {past.length ? <LeaveList rows={past.slice(0, 40)} /> : <p className="hint">No leave taken yet.</p>}
           </section>
         </div>
-        <p className="note">{s.casualLeave} casual + {s.earnedLeave} earned days a year, starting {MONTHS[(+s.leaveYearStartMonth || 4) - 1]}. <Link className="link" href="/rules">Full rules →</Link></p>
+        <p className="note">{entText(s)} a year, starting {MONTHS[(+s.leaveYearStartMonth || 4) - 1]}. <Link className="link" href="/rules">Full rules →</Link></p>
       </main>
     </>
   );

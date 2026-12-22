@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { getSettings } from '@/lib/data';
 import { fmtLong, hm2m, m2label } from '@/lib/time';
 import { Topbar } from '@/components/Shell';
+import { absorbText, entText, paidTypes } from '@/lib/leave';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -39,9 +40,11 @@ export default async function RulesPage() {
             <li>Late marks reset on the 1st of each month. HR may excuse a late mark when you informed them in advance.</li>
           </ul></div>
           <div><h3>4. Leave</h3><ul>
-            <li>{s.casualLeave} days of casual leave and {s.earnedLeave} days of earned leave per leave year, starting {MONTHS[(+s.leaveYearStartMonth || 4) - 1]}. Late-mark cuts and absences come out of casual leave first, then earned leave.</li>
+            <li>Each leave year, starting {MONTHS[(+s.leaveYearStartMonth || 4) - 1]}, you get:
+              <ul>{paidTypes(s).filter((t) => t.active).map((t) => <li key={t.id}><b>{t.name}</b> ({t.code}): {t.days} day{t.days === 1 ? '' : 's'}{t.noNotice ? '. Can be taken on the day without counting as unplanned' : ''}{t.note ? `. ${t.note}` : ''}</li>)}</ul>
+              Late-mark cuts and absences come out of {absorbText(s)}.</li>
             <li>Every leave request goes to HR for approval. While it waits, it already counts against your balance.</li>
-            <li>Leave applied at least one day ahead is <b>planned</b>. Leave applied on the day is <b>unplanned</b> and flagged.</li>
+            <li>Leave applied at least one day ahead is <b>planned</b>. Leave applied on the day is <b>unplanned</b> and flagged{paidTypes(s).some((t) => t.active && t.noNotice) ? `, except ${paidTypes(s).filter((t) => t.active && t.noNotice).map((t) => t.name.toLowerCase()).join(' and ')}` : ''}.</li>
             <li>A working day with no check-in and no leave is marked <b>absent</b> and counts as one day of unplanned leave.</li>
             <li>Leave taken beyond the balance is <b>leave without pay</b>.</li>
           </ul></div>
