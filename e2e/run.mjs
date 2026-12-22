@@ -72,7 +72,8 @@ const timings = [];
 async function newPage(width = 1280) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   const p = await ctx.newPage();
-  p.on('pageerror', (e) => pageErrors.push(`${p.url()}: ${e.message}`));
+  // Next dev-only profiling bug (performance.measure with a negative start); never happens in production builds.
+  p.on('pageerror', (e) => { if (!/cannot have a negative time stamp/.test(e.message)) pageErrors.push(`${p.url()}: ${e.message}`); });
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|favicon|webpack-hmr|_next\/webpack/.test(m.text())) pageErrors.push(`${p.url()}: console: ${m.text()}`); });
   return p;
 }
@@ -116,6 +117,10 @@ const closeGuide = async (p) => { if (await p.locator('.sheet:has-text("How the 
 const ids = {};
 for (const n of ['Suketu', 'Harsh', 'Sagar', 'Krish', 'Shama', 'Aditya', 'Chitra', 'Kavi', 'Khushi', 'Puneet', 'Radhika', 'Vritee']) ids[n] = await pid(n);
 const sunday = dow(istToday) === 0 || dow(istToday) === 6;
+// The suite needs one HR account without superadmin rights (the real roster makes all HR superadmins).
+await q('update people set is_superadmin=false where id=$1', [ids.Krish]);
+// The demo seed checks everyone in today on a weekday. These four clock in during the suite, so start them fresh.
+await q('delete from day_logs where date=$1 and person_id = any($2)', [istToday, [ids.Kavi, ids.Puneet, ids.Khushi, ids.Vritee]]);
 
 sec('1. Sign-in, registration and access');
 await step('auth', async () => {
@@ -290,10 +295,10 @@ await step('day', async () => {
 });
 
 sec('3. Leave');
-const L1 = nextWorkday(istToday, 5), L2 = nextWorkday(istToday, 7), LH = nextWorkday(istToday, 10);
+const L1 = nextWorkday(istToday, 5), L2 = nextWorkday(istToday, 7), LH = nextWorkday(istToday, 10), LM = nextWorkday(istToday, 3);
 await step('leave', async () => {
   await go(P, '/leave');
-  ok('Balances show casual / earned / LWP / upcoming', (await P.locator('.strip > div').count()) === 4);
+  ok('Balances show casual / earned / medical / LWP / upcoming', (await P.locator('.strip > div').count()) === 5 && /Medical leave left/.test(await P.textContent('.strip')));
   const apply = async (from, to, half, kind, reason) => {
     await P.click('main .toolbar button:has-text("Apply leave")');
     await P.fill('.sheet input[type=date] >> nth=0', from);
@@ -308,6 +313,15 @@ await step('leave', async () => {
   ok('Multi-day leave counts working days only (weekend skipped)', +n === 3, t);
   t = await apply(LH, LH, true, 'earned', 'Doctor visit'); ok('Half-day earned leave', /1 working day/.test(t), t);
   t = await apply(L1, L1, false, 'casual', 'again'); ok('Overlapping leave is refused', /already have leave/.test(t), t);
+  await go(P, '/leave');
+  await P.click('main .toolbar button:has-text("Apply leave")');
+  await P.selectOption('.sheet select >> nth=1', 'medical');
+  ok('Medical leave shows its note and needs no notice', /certificate/i.test(await P.textContent('.sheet')) && /doesn’t count as unplanned/.test(await P.textContent('.sheet')));
+  await P.keyboard.press('Escape');
+  t = await apply(LM, LM, false, 'medical', 'Fever'); ok('Medical leave can be applied', /1 working day/.test(t), t);
+  ok('DB: stored as medical leave', (await one('select kind from leaves where person_id=$1 and date=$2', [ids.Puneet, LM])).kind === 'medical');
+  await go(P, '/leave');
+  ok('Medical balance drops by the booked day (6 / 7)', /6\s*\/\s*7\s*Medical leave left/.test(await P.textContent('.strip')), await P.textContent('.strip'));
   await go(P, '/leave');
   ok('Upcoming list shows requests as "Awaiting HR"', (await P.locator('.mini li:has-text("Awaiting HR")').count()) >= 4);
   await P.locator('.mini li', { hasText: fmtShort(LH) }).locator('button:has-text("Cancel")').click();
@@ -629,6 +643,42 @@ await step('hr-settings', async () => {
   await go(H, '/rules'); ok('Rules page reflects new grace period (10:20 AM)', /10:20 AM/.test(await H.textContent('.rules')));
   await go(H, '/attendance?m=' + hol.slice(0, 7)); ok('Holiday appears on calendars', /Holiday/.test(await H.locator(`button.cd[title^="${fmtShort(hol)}"]`).textContent()));
   await go(H, '/hr/settings'); await H.locator('label', { hasText: 'Grace period' }).locator('input').fill('15'); await H.click('button:has-text("Save rules")'); await toast(H);
+  // leave types
+  await go(H, '/hr/settings');
+  const ltRows = () => H.locator('#leave-types .lt-row:not(.lt-head):not(.lt-fixed)');
+  ok('Leave types card lists casual, earned and medical, plus built-in LWP', (await ltRows().count()) === 3 && /Leave without pay/.test(await H.textContent('#leave-types .lt-fixed')));
+  await H.click('#leave-types button:has-text("Add leave type")');
+  const nw = ltRows().nth(3);
+  await nw.locator('input[aria-label="Leave type name"]').fill('Bereavement leave');
+  await nw.locator('input[aria-label="Code"]').fill('ml'); await nw.locator('input[aria-label="Days per year"]').fill('3');
+  await nw.locator('input[aria-label="No notice needed"]').check();
+  await H.click('#leave-types button:has-text("Save leave types")');
+  ok('Duplicate leave code refused', /ML is already used/.test(await toast(H)));
+  await nw.locator('input[aria-label="Code"]').fill('BL');
+  await ltRows().nth(2).locator('input[aria-label="Days per year"]').fill('10');
+  await H.click('#leave-types button:has-text("Save leave types")');
+  ok('HR adds a leave type and changes medical days', /Leave types saved/.test(await toast(H)));
+  const lts = (await one("select value->'leaveTypes' lt from app_config where key='settings'")).lt;
+  ok('DB: new type stored with a stable id', lts.some((x) => x.id === 'bereavement' && x.code === 'BL' && x.days === 3 && x.noNotice) && lts.find((x) => x.id === 'medical').days === 10, JSON.stringify(lts));
+  await go(H, '/rules'); ok('Rules page lists the new type', /Bereavement leave \(BL\): 3 days/.test(await H.textContent('.rules')));
+  P = await login('puneet@example.com', { pw: 'new-password-1' }); await closeGuide(P);
+  await go(P, '/leave');
+  ok('Employee sees the new balance and the new medical total', /3\s*\/\s*3\s*Bereavement leave left/.test(await P.textContent('.strip')) && /\/\s*10\s*Medical leave left/.test(await P.textContent('.strip')), P.url() + ' ' + (await P.textContent('.strip').catch(() => 'no strip')));
+  await P.click('main .toolbar button:has-text("Apply leave")');
+  await P.waitForSelector('.sheet select');
+  ok('New type is offered when applying', (await P.locator('.sheet select >> nth=1').locator('option[value="bereavement"]').count()) === 1); await P.keyboard.press('Escape');
+  await go(H, '/hr/settings');
+  await ltRows().nth(2).locator('button[aria-label^="Remove"]').click(); await H.click('#leave-types button:has-text("Save leave types")');
+  ok('A type already used (medical) can’t be removed', /already been used/.test(await toast(H)));
+  await go(H, '/hr/settings');
+  await ltRows().nth(3).locator('input[aria-label="Offered"]').uncheck(); await H.click('#leave-types button:has-text("Save leave types")'); await toast(H);
+  await go(P, '/leave'); await P.click('main .toolbar button:has-text("Apply leave")');
+  await P.waitForSelector('.sheet select');
+  ok('Retired type is no longer offered', (await P.locator('.sheet select >> nth=1').locator('option[value="bereavement"]').count()) === 0); await P.keyboard.press('Escape');
+  await go(H, '/hr/settings');
+  await ltRows().nth(3).locator('button[aria-label^="Remove"]').click(); await ltRows().nth(2).locator('input[aria-label="Days per year"]').fill('7');
+  await H.click('#leave-types button:has-text("Save leave types")');
+  ok('An unused type can be removed', /Leave types saved/.test(await toast(H)) && !(await one("select value->'leaveTypes' lt from app_config where key='settings'")).lt.some((x) => x.id === 'bereavement'));
   // add person -> registers with that email -> linked automatically
   await H.click('button:has-text("Add person")');
   await H.locator('.sheet label', { hasText: 'Full name' }).locator('input').fill('Tanvi Desai');

@@ -48,12 +48,15 @@ const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1)
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const tasks = ['Call BFSI employers from the Mumbai list', 'Follow up with TPO on demo date', 'Send MoU draft', 'Update CRM sheet', 'Design landing page hero', 'Write LinkedIn post', 'Model evaluation run', 'Fix data pipeline bug'];
 
+// Puneet's demo absence: the third working day back (never a weekend, whatever today is).
+const absentK = Array.from({ length: 14 }, (_, b) => addD(today, -(b + 1))).filter((k) => ![0, 6].includes(dow(k)))[2];
+
 for (let i = 0; i < ids.length; i++) {
   const pid = ids[i], { type } = people[i], metrics = people[i].metrics ?? [];
   for (let back = 14; back >= 0; back--) {
     const k = addD(today, -back);
     if ([0, 6].includes(dow(k))) continue;
-    if (people[i].name === 'Puneet' && back === 3) continue; // a demo absence
+    if (people[i].name === 'Puneet' && k === absentK) continue; // a demo absence
     if (people[i].name === 'Shama' && back === 5) { await db.insert(t.leaves).values({ personId: pid, date: k, kind: 'casual', reason: 'Family function', appliedAt: isoAt(addD(k, -4), '11:00'), status: 'approved' }); continue; }
     const mode: t.Mode = type === 'remote' ? 'remote' : back % 3 === 0 ? 'wfh' : 'office';
     const inM = rnd(9 * 60 + 35, 10 * 60 + (people[i].name === 'Krish' ? 40 : 18));
