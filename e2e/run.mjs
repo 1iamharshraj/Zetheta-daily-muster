@@ -226,12 +226,13 @@ await step('forgot', async () => {
 
   // Sidebar closes to an icon rail and remembers it.
   const w0 = await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width);
-  await k.click('.sb-toggle'); await k.waitForTimeout(300);
+  await k.click('.sb-toggle'); await k.waitForFunction(() => document.querySelector('.side').getBoundingClientRect().width < 90, null, { timeout: 3000 }).catch(() => {});
   const w1 = await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width);
   ok('Sidebar can be closed to icons', w0 > 200 && w1 < 90, `${w0} → ${w1}`);
   await go(k, '/leave');
   ok('Closed sidebar stays closed on the next page', (await k.locator('.app.rail').count()) === 1);
   await k.click('.sb-toggle'); await k.waitForTimeout(300);
+  await k.waitForFunction(() => document.querySelector('.side').getBoundingClientRect().width > 200, null, { timeout: 3000 }).catch(() => {});
   ok('Sidebar opens again', (await k.evaluate(() => document.querySelector('.side').getBoundingClientRect().width)) > 200);
 
   // Profile: the required star sits on the label line.

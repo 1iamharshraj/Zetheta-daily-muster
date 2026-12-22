@@ -170,3 +170,21 @@ describe('leave types (configurable)', () => {
     expect(y.by.casual.bal).toBe(CL);
   });
 });
+
+describe('late marks by work mode', () => {
+  it('work from home has no late marks by default; office and remote still do', () => {
+    const at = isoAt('2026-11-17', '10:40');
+    expect(computeLate(s, hybrid, '2026-11-17', 'wfh', at).lateStatus).toBe('exempt');
+    expect(computeLate(s, hybrid, '2026-11-17', 'office', at).lateStatus).toBe('late');
+    expect(computeLate(s, hybrid, '2026-11-17', 'remote', at).lateStatus).toBe('late');
+  });
+  it('HR can switch WFH late marks back on, or Remote off', () => {
+    const at = isoAt('2026-11-17', '10:40');
+    expect(computeLate({ ...s, lateAppliesToWfh: true }, hybrid, '2026-11-17', 'wfh', at).lateStatus).toBe('late');
+    expect(computeLate({ ...s, lateAppliesToRemote: false }, hybrid, '2026-11-17', 'remote', at).lateStatus).toBe('exempt');
+  });
+  it('old saved setting (one switch for both) keeps Remote as it was', () => {
+    expect(withDefaults({ lateAppliesToWfh: true } as Partial<Settings>).lateAppliesToRemote).toBe(true);
+    expect(withDefaults({ lateAppliesToWfh: false } as Partial<Settings>).lateAppliesToRemote).toBe(false);
+  });
+});

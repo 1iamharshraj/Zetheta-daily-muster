@@ -51,7 +51,7 @@ export function computeLate(s: Settings, p: PersonLite, k: string, mode: Mode | 
   if (!checkInAt) return { lateMins: null, lateStatus: null };
   const m = minsOf(checkInAt) - hm2m(s.officeStart);
   if (p.type === 'part' || mode === 'meeting' || !isWorkday(s, k) || gameSet(s).has(k)) return { lateMins: Math.max(0, m), lateStatus: 'exempt' };
-  if ((mode === 'wfh' || mode === 'remote') && !s.lateAppliesToWfh) return { lateMins: Math.max(0, m), lateStatus: 'exempt' };
+  if ((mode === 'wfh' && !s.lateAppliesToWfh) || (mode === 'remote' && !s.lateAppliesToRemote)) return { lateMins: Math.max(0, m), lateStatus: 'exempt' };
   if (m <= +s.graceMin) return { lateMins: Math.max(0, m), lateStatus: 'none' };
   return { lateMins: m, lateStatus: m > +s.severeLateMin ? 'severe' : 'late' };
 }

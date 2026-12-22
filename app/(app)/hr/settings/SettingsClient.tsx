@@ -30,7 +30,8 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
         <label>Leave year starts<select value={v.leaveYearStartMonth} onChange={(e) => set('leaveYearStartMonth', +e.target.value)}>
           {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
         <label>Rules count from<input type="text" inputMode="numeric" placeholder="dd-mm-yyyy" maxLength={10} value={v.goLive} onChange={(e) => set('goLive', mask(e.target.value))} /></label>
-        <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.lateAppliesToWfh} onChange={(e) => set('lateAppliesToWfh', e.target.checked)} />Late marks on WFH and Remote days too</label>
+        <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.lateAppliesToWfh} onChange={(e) => set('lateAppliesToWfh', e.target.checked)} />Late marks on work-from-home days</label>
+        <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.lateAppliesToRemote} onChange={(e) => set('lateAppliesToRemote', e.target.checked)} />Late marks on Remote days</label>
         <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.selfTasks !== false} onChange={(e) => set('selfTasks', e.target.checked)} />Employees can add their own daily tasks (untick if work should only come from HR and accepted requests)</label>
         <div className="wide" style={{ gridColumn: '1/-1' }}><span className="note">Working days</span>
           <div className="row gap wrap" style={{ marginTop: 4 }}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (

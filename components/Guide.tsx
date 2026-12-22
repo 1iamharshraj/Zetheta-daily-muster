@@ -34,7 +34,7 @@ export function Guide({ autoOpen, s, hr, remote }: { autoOpen: boolean; s: Setti
         </ul>
       </>)}
       <h3>Your day</h3><ol>
-        <li><b>Clock in</b> on <b>Home</b>. Pick where you’re working ({remote ? 'Remote' : 'Office or Home'}, or Meeting / Event for demos and college visits), then tap Clock in. After {m2label(ge)} it’s a late mark.</li>
+        <li><b>Clock in</b> on <b>Home</b>. Pick where you’re working ({remote ? 'Remote' : 'Office or Home'}, or Meeting / Event for demos and college visits), then tap Clock in. After {m2label(ge)} it’s a late mark{!remote && !s.lateAppliesToWfh ? ' (not on work-from-home days)' : ''}.</li>
         <li><b>Start on today’s tasks</b> straight away: HR assigns work the evening before and accepted requests are already there{s.selfTasks !== false ? <>. Add anything of your own by {m2label(hm2m(s.planBy))}</> : ''}.</li>
         <li><b>As you work</b>, update each task’s status and tap + on your numbers. Stuck? Tap <b>Stuck on something?</b> to flag a blocker.</li>
         <li><b>Clock out</b> by {m2label(hm2m(s.eodBy))}. You’ll write 2–3 lines on what you did first.</li>

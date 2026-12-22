@@ -52,7 +52,7 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
     graceMin: n('graceMin', 0, 180), latesPerHalfDay: n('latesPerHalfDay', 1, 31), severeLateMin: n('severeLateMin', 1, 600),
     officeDaysPerWeek: n('officeDaysPerWeek', 0, 7), weeklyHours: n('weeklyHours', 1, 80),
     dailyMaxHours: n('dailyMaxHours', 1, 24), weeklyMaxHours: n('weeklyMaxHours', 1, 100),
-    leaveYearStartMonth: n('leaveYearStartMonth', 1, 12), goLive, lateAppliesToWfh: !!v.lateAppliesToWfh,
+    leaveYearStartMonth: n('leaveYearStartMonth', 1, 12), goLive, lateAppliesToWfh: !!v.lateAppliesToWfh, lateAppliesToRemote: !!v.lateAppliesToRemote,
     workdays: [...new Set(workdays)].sort(), holidays: hol.out!, gamesdays: gms.out!,
     reminders: { email: !!v.remindEmail, push: !!v.remindPush },
     selfTasks: v.selfTasks !== false,

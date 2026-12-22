@@ -4,7 +4,11 @@ export type Settings = {
   officeStart: string; graceMin: number; latesPerHalfDay: number; severeLateMin: number;
   planBy: string; eodBy: string; officeDaysPerWeek: number; weeklyHours: number;
   dailyMaxHours: number; weeklyMaxHours: number;
-  leaveYearStartMonth: number; goLive: string; lateAppliesToWfh: boolean;
+  leaveYearStartMonth: number; goLive: string;
+  /** Late marks on work-from-home days. */
+  lateAppliesToWfh: boolean;
+  /** Late marks on Remote days (remote workers). */
+  lateAppliesToRemote: boolean;
   workdays: number[];
   /** 'YYYY-MM-DD Name' */
   holidays: string[];
@@ -21,7 +25,7 @@ export const DEFAULTS: Settings = {
   officeStart: '10:00', graceMin: 15, latesPerHalfDay: 3, severeLateMin: 60,
   planBy: '10:15', eodBy: '19:00', officeDaysPerWeek: 3, weeklyHours: 40,
   dailyMaxHours: 9, weeklyMaxHours: 48,
-  leaveYearStartMonth: 4, goLive: '2026-11-16', lateAppliesToWfh: true,
+  leaveYearStartMonth: 4, goLive: '2026-11-16', lateAppliesToWfh: false, lateAppliesToRemote: true,
   workdays: [1, 2, 3, 4, 5], holidays: [], gamesdays: [],
   reminders: { email: true, push: true },
   selfTasks: true,
@@ -32,5 +36,7 @@ export const DEFAULTS: Settings = {
 export const withDefaults = (v: Partial<Settings> | null | undefined): Settings => {
   const raw = (v || {}) as Partial<Settings> & { casualLeave?: number; earnedLeave?: number };
   const { casualLeave: _c, earnedLeave: _e, ...rest } = raw;
-  return { ...DEFAULTS, ...rest, leaveTypes: paidTypes(raw) };
+  // lateAppliesToWfh used to cover Remote days too: keep Remote as it was until HR changes it.
+  const lateAppliesToRemote = raw.lateAppliesToRemote ?? raw.lateAppliesToWfh ?? DEFAULTS.lateAppliesToRemote;
+  return { ...DEFAULTS, ...rest, lateAppliesToRemote, leaveTypes: paidTypes(raw) };
 };

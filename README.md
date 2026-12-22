@@ -365,7 +365,7 @@ All in [`lib/rules.ts`](lib/rules.ts), covered by [`tests/rules.test.ts`](tests/
 | # | Rule | Default |
 |---|---|---|
 | R1 | Times come from the server clock (IST) | — |
-| R2 | **Late mark**: check-in after start + grace on a working day (Office, and WFH/Remote if enabled). Part-time and Meeting/Event are exempt | 10:00 + 15 min |
+| R2 | **Late mark**: check-in after start + grace on a working day (Office; Remote and WFH each switchable, WFH off by default). Part-time and Meeting/Event are exempt | 10:00 + 15 min |
 | R3 | Every N late marks in a calendar month = **½ day** leave cut | 3 |
 | R4 | Check-in more than X min after start = **½ day** that day | 60 min |
 | R5 | Every 3 missed end-of-day summaries = 1 late mark | 3 |
