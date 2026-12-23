@@ -40,3 +40,20 @@ describe('assigned task details', () => {
     expect(cleanExtra({ until: '2026-12-26', from: '10:00' }, '2026-12-23').error).toMatch(/one day/);
   });
 });
+
+import { asPriority, sortTasks } from '../lib/tasks';
+describe('task priority', () => {
+  const t = (id: string, priority?: 'high' | 'medium' | 'low', status = 'todo') => ({ id, priority, status });
+  it('High, then Medium (or none), then Low; ties keep the added order; done last', () => {
+    const l = [t('a', 'low'), t('b'), t('c', 'high'), t('d', 'high', 'done'), t('e', 'medium'), t('f', 'high')];
+    expect(sortTasks(l).map((x) => x.id)).toEqual(['c', 'f', 'b', 'e', 'a', 'd']);
+  });
+  it('"Order added" leaves the list alone', () => {
+    const l = [t('a', 'low'), t('b', 'high')];
+    expect(sortTasks(l, 'added').map((x) => x.id)).toEqual(['a', 'b']);
+  });
+  it('unknown values count as Medium', () => {
+    expect(asPriority('urgent')).toBe('medium');
+    expect(asPriority('high')).toBe('high');
+  });
+});

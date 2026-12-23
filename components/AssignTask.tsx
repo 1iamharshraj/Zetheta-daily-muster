@@ -7,6 +7,10 @@ import { addD, fmtShort } from '@/lib/time';
 import type { TaskStatus } from '@/lib/db/schema';
 import { DEFAULT_REMIND, REMIND_OPTS, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
 import { TaskExtras } from './TaskExtras';
+import { EditBtn, PrioChip, PrioSelect, TaskEditModal } from './TaskEdit';
+import { DEFAULT_PRIORITY } from '@/lib/tasks';
+import { hrEditTask } from '@/app/actions/hr';
+import type { Priority } from '@/lib/db/schema';
 
 /** HR/superadmin: assign a task to one person (fixed) or pick several. */
 export function AssignTask({ people, today, fixed }: { people: { id: number; name: string }[]; today: string; fixed?: { id: number; name: string } }) {
@@ -15,12 +19,13 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
   const [sel, setSel] = useState<number[]>(fixed ? [fixed.id] : []);
   const [more, setMore] = useState(false);
   const [until, setUntil] = useState('');
+  const [prio, setPrio] = useState<Priority>(DEFAULT_PRIORITY);
   const blank: TaskExtra = { from: '', to: '', meeting: false, link: '', note: '', remind: DEFAULT_REMIND };
   const [x, setX] = useState<TaskExtra>(blank);
   const setK = <K extends keyof TaskExtra>(k: K, v: TaskExtra[K]) => setX((o) => ({ ...o, [k]: v }));
   const { run, pending } = useAction();
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const submit = () => run(() => assignTask(sel, date, text, { ...(more ? x : {}), until }), () => { setText(''); setX(blank); setMore(false); setUntil(''); if (!fixed) setSel([]); });
+  const submit = () => run(() => assignTask(sel, date, text, { ...(more ? x : {}), until, priority: prio }), () => { setText(''); setPrio(DEFAULT_PRIORITY); setX(blank); setMore(false); setUntil(''); if (!fixed) setSel([]); });
   return (
     <section className="card" id="assign">
       <div className="sec-h"><h3>Assign a task or meeting{fixed ? ` to ${fixed.name}` : ''}</h3><span className="count">shows on their task list</span></div>
@@ -28,6 +33,7 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
         <label className="wide">Task<input type="text" maxLength={200} value={text} placeholder="e.g. Send the MoU draft to Axis Capital"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} /></label>
         <label>From<input type="date" name="t-date" min={today} max={addD(today, 90)} value={date} onChange={(e) => { setDate(e.target.value); if (until && until < e.target.value) setUntil(''); }} /></label>
+        <label>Priority<PrioSelect v={prio} set={setPrio} name="t-prio" /></label>
         <label>To (optional)<input type="date" name="t-until" min={date} max={addD(date, 90)} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
       </div>
       {more ? (
@@ -55,12 +61,13 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
   );
 }
 
-export type AssignedRow = { personId: number; name: string; date: string; id: string; text: string; status: TaskStatus; by: string } & TaskExtra;
+export type AssignedRow = { personId: number; name: string; date: string; id: string; text: string; status: TaskStatus; by: string; priority?: Priority } & TaskExtra;
 
 /** Tracker of tasks HR assigned, with live status from the employee. */
 export function AssignedList({ rows, today, title = 'Assigned tasks', showName = true }: { rows: AssignedRow[]; today: string; title?: string; showName?: boolean }) {
   const { run, pending } = useAction();
   const [all, setAll] = useState(false);
+  const [editing, setEditing] = useState<AssignedRow | null>(null);
   const open = rows.filter((r) => r.status !== 'done');
   const shown = all ? rows : open;
   return (
@@ -70,7 +77,7 @@ export function AssignedList({ rows, today, title = 'Assigned tasks', showName =
       {shown.length ? (
         <ul className="mini">{shown.map((r) => (
           <li key={r.personId + r.date + r.id}>
-            <span>{showName && <b>{r.name} · </b>}{r.text} <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)}{r.from ? ' ' + slotLabel(r) : ''}{r.until ? ' ' + untilLabel(r) : ''} · from {r.by}</span>
+            <span>{showName && <b>{r.name} · </b>}<PrioChip p={r.priority} /> {r.text}<EditBtn onClick={() => setEditing(r)} label={`Edit ${r.text}`} /> <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)}{r.from ? ' ' + slotLabel(r) : ''}{r.until ? ' ' + untilLabel(r) : ''} · from {r.by}</span>
               <TaskExtras x={r} compact />
               {(r.until || r.date) < today && r.status !== 'done' && <> <Chip c="warn">overdue</Chip></>}</span>
             <span className="row gap"><Chip c={TSTAT[r.status].c}>{TSTAT[r.status].l}</Chip>
@@ -78,6 +85,7 @@ export function AssignedList({ rows, today, title = 'Assigned tasks', showName =
           </li>
         ))}</ul>
       ) : <p className="hint">{rows.length ? 'Everything assigned is done.' : 'No tasks assigned yet.'}</p>}
+      {editing && <TaskEditModal task={{ ...editing, status: editing.status }} withNote onSave={(v) => hrEditTask(editing.personId, editing.date, editing.id, v)} onClose={() => setEditing(null)} />}
     </section>
   );
 }

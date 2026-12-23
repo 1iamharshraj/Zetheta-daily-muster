@@ -9,7 +9,8 @@ import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTa
 import { computeLate, isWorkday, gameSet, holidayName } from '@/lib/rules';
 import { keyOf, tLabel, isoAt, hm2m, minsOf, addD, addMonth, monthOf, fmtShort } from '@/lib/time';
 import { METRICS } from '@/lib/constants';
-import type { Mode, Task, TaskStatus, LeaveKind } from '@/lib/db/schema';
+import type { Mode, Task, TaskStatus, LeaveKind, Priority } from '@/lib/db/schema';
+import { asPriority } from '@/lib/tasks';
 import { notifyHr } from '@/lib/notify';
 import { shortName } from '@/lib/names';
 
@@ -83,12 +84,29 @@ async function editPlan(fn: (plan: Task[]) => Task[]) {
   refresh();
 }
 
-export async function addTask(text: string): Promise<R> {
+export async function addTask(text: string, priority?: Priority): Promise<R> {
   if ((await getSettings()).selfTasks === false) return { error: 'Tasks come from HR and accepted requests. Ask HR if you need something added.' };
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Type the task first.' };
-  await editPlan((p) => (p.length >= 30 ? p : [...p, { id: rid(), text, status: 'todo' }]));
+  await editPlan((p) => (p.length >= 30 ? p : [...p, { id: rid(), text, status: 'todo', priority: asPriority(priority) }]));
   return {};
+}
+
+/**
+ * Edit a task on today's list. Your own tasks: wording and priority.
+ * Tasks from HR or a teammate: the wording is theirs, so only the priority (your order of work) can change.
+ */
+export async function editTask(id: string, input: { text?: string; priority?: Priority }): Promise<R> {
+  const { me, today } = await ctx();
+  const day = await getDay(me.id, today);
+  const t = day?.plan.find((x) => x.id === id);
+  if (!t) return { error: 'That task is no longer on your list. Refresh the page.' };
+  const fixed = !!(t.assignedBy || t.requestId);
+  const text = String(input.text ?? t.text).trim().slice(0, 200);
+  if (!text) return { error: 'The task can’t be empty.' };
+  if (fixed && text !== t.text) return { error: `${t.assignedBy ? (t.assignedByName || 'HR') + ' assigned' : (t.requestedByName || 'A teammate') + ' requested'} this task, so its wording can’t be changed here. You can still set its priority.` };
+  await editPlan((p) => p.map((x) => (x.id === id ? { ...x, text, priority: asPriority(input.priority ?? x.priority) } : x)));
+  return { ok: 'Task updated.' };
 }
 export async function setTaskStatus(id: string, status: TaskStatus): Promise<R> {
   if (!['todo', 'doing', 'hold', 'blocked', 'done'].includes(status)) return { error: 'Unknown status.' };

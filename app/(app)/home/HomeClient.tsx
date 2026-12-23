@@ -13,7 +13,10 @@ import { NotifyNudge } from '@/components/TaskReminders';
 import { BirthdayCelebration, TreeArt } from '@/components/Celebrate';
 import { TaskBoard, useTaskView, ViewSwitch } from '@/components/TaskBoard';
 import type { Festival } from '@/lib/festival';
-import { clockIn, clockOut, saveSummary, addTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
+import { EditBtn, PrioChip, PrioSelect, SortSelect, TaskEditModal, useTaskSort } from '@/components/TaskEdit';
+import { DEFAULT_PRIORITY, sortTasks } from '@/lib/tasks';
+import type { Priority } from '@/lib/db/schema';
+import { clockIn, clockOut, saveSummary, addTask, editTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
 import { METRICS, TSTAT, modeLabel } from '@/lib/constants';
 import { fmtLong, fmtShort, hm2m, hrs, kd, m2label, minsOf, num, tLabel, TZ } from '@/lib/time';
 import type { Settings } from '@/lib/settings';
@@ -260,13 +263,18 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
   const cnt: Partial<Record<TaskStatus, number>> = {};
   plan.forEach((x) => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
   const done = cnt.done || 0;
-  const add = () => { const v = text.trim(); if (!v) return; setText(''); run(() => addTask(v), () => document.getElementById('newtask')?.focus()); };
+  const [prio, setPrio] = useState<Priority>(DEFAULT_PRIORITY);
+  const add = () => { const v = text.trim(); if (!v) return; setText(''); run(() => addTask(v, prio), () => { setPrio(DEFAULT_PRIORITY); document.getElementById('newtask')?.focus(); }); };
   const [view, setView] = useTaskView('home');
+  const [sort, setSort] = useTaskSort('home');
+  const [editing, setEditing] = useState<Task | null>(null);
+  const list = sortTasks(plan, sort);
+  const lockOf = (x: Task) => (x.assignedBy ? `${x.assignedByName || 'HR'} assigned this task, so only its priority can be changed here.` : x.requestId ? `${x.requestedByName || 'A teammate'} requested this task, so only its priority can be changed here.` : undefined);
   const setStatus = (x: Task, v: TaskStatus) => run(() => setTaskStatus(x.id, v), () => { if (v === 'done' && x.status !== 'done') showMeme('done', plan.every((y) => y.id === x.id || y.status === 'done') ? 'Every task done today!' : `Done: ${x.text}`); });
   return (
     <section className="card" id="sec-tasks">
       <div className="sec-h"><h3>Today’s tasks</h3>
-        {plan.length > 0 && <ViewSwitch v={view} set={setView} />}
+        {plan.length > 0 && <span className="row gap"><SortSelect v={sort} set={setSort} /><ViewSwitch v={view} set={setView} /></span>}
         {!plan.length ? (d.rec?.checkInAt && nowM > pb ? <Chip c="warn">Overdue · due {m2label(pb)}</Chip> : <Chip c="mute">Plan by {m2label(pb)}</Chip>)
           : <Chip c={done === plan.length ? 'ok' : 'mute'}>{done} of {plan.length} completed</Chip>}
       </div>
@@ -274,13 +282,13 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
         <Bar v={done} max={plan.length} />
         <div className="tsum">{(Object.keys(TSTAT) as TaskStatus[]).filter((k) => cnt[k]).map((k) => <Chip key={k} c={TSTAT[k].c}>{cnt[k]} {TSTAT[k].l.toLowerCase()}</Chip>)}</div>
         {plan.some((x) => x.from && x.status !== 'done') && <NotifyNudge />}
-        {view === 'board' ? <TaskBoard cards={plan.map((x) => ({ key: x.id, task: x, sub: x.assignedBy ? `from ${x.assignedByName || 'HR'}` : x.requestId ? `requested by ${x.requestedByName}` : undefined }))} onMove={(c, v) => setStatus(c.task, v)} /> : (
+        {view === 'board' ? <TaskBoard cards={list.map((x) => ({ key: x.id, task: x, sub: x.assignedBy ? `from ${x.assignedByName || 'HR'}` : x.requestId ? `requested by ${x.requestedByName}` : undefined }))} onMove={(c, v) => setStatus(c.task, v)} onEdit={(c) => setEditing(c.task)} sort={sort} /> : (
         <div className="ttab" role="table" aria-label="Today’s tasks">
           <div className="trow th" role="row"><span className="tn">#</span><span className="ttx">Task</span><span>Status</span><span /></div>
-          {plan.map((x, j) => (
+          {list.map((x, j) => (
             <div key={x.id} className={'trow s-' + x.status}>
               <span className="tn">{j + 1}</span>
-              <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}<TaskExtras x={x} /></span>
+              <span className="ttx"><PrioChip p={x.priority} /> {x.text}<EditBtn onClick={() => setEditing(x)} label={`Edit task ${j + 1}`} />{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}<TaskExtras x={x} /></span>
               <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => setStatus(x, e.target.value as TaskStatus)}>
                 {(Object.keys(TSTAT) as TaskStatus[]).map((k) => <option key={k} value={k}>{TSTAT[k].l}</option>)}
               </select>
@@ -291,8 +299,10 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
       </>) : <p className="hint">{d.selfTasks ? 'What will you work on today? Add each task below, then keep its status up to date through the day.' : 'Your tasks come from HR and from requests you accept. Nothing assigned for today yet.'}</p>}
       {d.selfTasks && <div className="add">
         <input id="newtask" type="text" maxLength={200} placeholder="Type a task and press Enter" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <PrioSelect v={prio} set={setPrio} name="newtask-prio" />
         <button className="btn primary" onClick={add} disabled={pending}>Add task</button>
       </div>}
+      {editing && <TaskEditModal task={editing} lockText={lockOf(editing)} onSave={(v) => editTask(editing.id, v)} onClose={() => setEditing(null)} />}
       {d.carry.count > 0 && !plan.some((x) => x.carried) && (
         <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => run(carryOver)}>+ Bring {d.carry.count} open task{d.carry.count > 1 ? 's' : ''} from {fmtShort(d.carry.from!)}</button>
       )}

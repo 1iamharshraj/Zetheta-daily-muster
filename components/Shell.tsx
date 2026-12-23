@@ -84,7 +84,7 @@ export function Shell({ me, state = 'none', hrCount = 0, reqCount = 0, theme = '
     <div className={'app' + (rail ? ' rail' : '')}>
       <aside className="side" aria-label="Main menu">
         <div className="sb-head">
-          <Link href="/home" className="sb-brand" title="Daily Muster"><img className="logo" src="/logo.png" alt="" /><span><b>Daily Muster</b><small>Zetheta Algorithms</small></span></Link>
+          <Link href="/home" className="sb-brand" title="Daily Muster"><img className="logo" src="/logo.svg" alt="" /><span><b>Daily Muster</b><small>Zetheta Algorithms</small></span></Link>
           <button type="button" className="sb-toggle" onClick={toggleRail} aria-expanded={!rail} aria-label={rail ? 'Open the menu' : 'Close the menu'} title={rail ? 'Open the menu' : 'Close the menu'}><Icon n="panel" /></button>
         </div>
         <MeCard me={me} path={path} />

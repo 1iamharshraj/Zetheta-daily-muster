@@ -43,6 +43,7 @@ export const sessions = pgTable('sessions', {
 });
 
 export type TaskStatus = 'todo' | 'doing' | 'hold' | 'blocked' | 'done';
+export type Priority = 'high' | 'medium' | 'low';
 export type Task = {
   id: string; text: string; status: TaskStatus; carried?: boolean;
   /** Set when HR/superadmin assigned the task. The employee can update its status but not delete it. */
@@ -51,6 +52,8 @@ export type Task = {
   requestId?: number; requestedByName?: string;
   /** Optional details HR adds when assigning: time slot, meeting link, note, reminder (lib/tasks.ts). */
   from?: string; to?: string; meeting?: boolean; link?: string; note?: string; remind?: number; until?: string;
+  /** High / Medium / Low. Tasks without one count as Medium. Lists are sorted by it. */
+  priority?: Priority;
 };
 export type Mode = 'office' | 'wfh' | 'remote' | 'meeting';
 export type LateStatus = 'none' | 'late' | 'severe' | 'exempt';

@@ -4,6 +4,8 @@ import { Avatar } from './ui';
 import { TaskExtras } from './TaskExtras';
 import { TSTAT } from '@/lib/constants';
 import type { Task, TaskStatus } from '@/lib/db/schema';
+import { sortTasks, type TaskSort } from '@/lib/tasks';
+import { EditBtn, PrioChip } from './TaskEdit';
 
 export type TaskView = 'list' | 'board';
 
@@ -40,8 +42,8 @@ export type BoardCard = {
  * Kanban board: one column per status. Drag a card to another column, or change its status from the menu
  * on the card (phones and keyboards). Finished tasks sit in Done; unfinished ones stay where they are and carry over.
  */
-export function TaskBoard({ cards, onMove, readOnly, empty = 'Nothing here' }: {
-  cards: BoardCard[]; onMove?: (c: BoardCard, s: TaskStatus) => void; readOnly?: boolean; empty?: string;
+export function TaskBoard({ cards, onMove, onEdit, readOnly, sort = 'priority', empty = 'Nothing here' }: {
+  cards: BoardCard[]; onMove?: (c: BoardCard, s: TaskStatus) => void; onEdit?: (c: BoardCard) => void; readOnly?: boolean; sort?: TaskSort; empty?: string;
 }) {
   // Optimistic: show the move at once; the server refresh then confirms it.
   const [moved, setMoved] = useState<Record<string, TaskStatus>>({});
@@ -56,7 +58,8 @@ export function TaskBoard({ cards, onMove, readOnly, empty = 'Nothing here' }: {
   return (
     <div className="kanban" role="list" aria-label="Task board">
       {COLS.map((col) => {
-        const list = cards.filter((c) => st(c) === col.k);
+        // Highest priority at the top of each column.
+        const list = sortTasks(cards.filter((c) => st(c) === col.k).map((c) => ({ ...c, priority: c.task.priority })), sort);
         return (
           <section key={col.k} className={`kcol k-${col.k}${over === col.k ? ' over' : ''}`} role="listitem" aria-label={`${col.l}: ${list.length}`}
             onDragOver={(e) => { if (readOnly) return; e.preventDefault(); setOver(col.k); }}
@@ -68,7 +71,7 @@ export function TaskBoard({ cards, onMove, readOnly, empty = 'Nothing here' }: {
                 <article key={c.key} className={'kcard s-' + st(c)} draggable={!readOnly}
                   onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.key); e.dataTransfer.effectAllowed = 'move'; }}>
                   {c.who && <div className="kwho"><Avatar name={c.who.name} photo={c.who.photo} /><b>{c.who.name}</b></div>}
-                  <div className="ktx">{c.task.text}</div>
+                  <div className="ktx"><PrioChip p={c.task.priority} /> {c.task.text}{onEdit && <EditBtn onClick={() => onEdit(c)} label={`Edit ${c.task.text}`} />}</div>
                   {(c.sub || c.task.carried) && <div className="ksub">{[c.task.carried ? 'carried over' : '', c.sub].filter(Boolean).join(' · ')}</div>}
                   <TaskExtras x={c.task} />
                   {!readOnly && (

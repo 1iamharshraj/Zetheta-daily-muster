@@ -9,7 +9,7 @@ export default async function ChangePasswordPage() {
   return (
     <div className="auth-wrap">
       <section className="card auth-card">
-        <div className="auth-brand"><img className="logo lg" src="/logo.png" alt="Zetheta" /><span><b>Set a new password</b></span></div>
+        <div className="auth-brand"><img className="logo lg" src="/logo.svg" alt="Zetheta" /><span><b>Set a new password</b></span></div>
         <p className="muted">HR reset your password. Choose a new one to continue.</p>
         <ChangePasswordForm forced />
       </section>

@@ -3,7 +3,7 @@ self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'Zetheta Muster', body: event.data && event.data.text() }; }
   event.waitUntil(self.registration.showNotification(d.title || 'Zetheta Muster', {
-    body: d.body || '', icon: '/logo.png', badge: '/logo.png', data: { url: d.url || '/home' }, tag: d.tag || undefined,
+    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/home' }, tag: d.tag || undefined,
   }));
 });
 self.addEventListener('notificationclick', (event) => {

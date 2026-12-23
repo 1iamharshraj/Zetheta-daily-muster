@@ -16,7 +16,7 @@ async function festival() {
 export const metadata: Metadata = {
   title: 'Zetheta Daily Muster',
   description: 'Attendance, daily work and HR records for the Zetheta team.',
-  icons: { icon: '/logo.png' },
+  icons: { icon: [{ url: '/logo.svg', type: 'image/svg+xml' }, { url: '/logo.png', type: 'image/png' }], apple: '/icon-192.png' },
   manifest: '/manifest.webmanifest',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#175F7F' };

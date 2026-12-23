@@ -10,7 +10,7 @@ export default async function PendingPage() {
   return (
     <div className="auth-wrap">
       <section className="card auth-card">
-        <div className="auth-brand"><img className="logo lg" src="/logo.png" alt="Zetheta" /><span><b>Zetheta Daily Muster</b></span></div>
+        <div className="auth-brand"><img className="logo lg" src="/logo.svg" alt="Zetheta" /><span><b>Zetheta Daily Muster</b></span></div>
         <h2>You’re registered, {shortName(me.fullName)}</h2>
         <p>Your employee code is <b>{me.empNo}</b>.</p>
         <p className="muted">HR needs to add you to the team before you can start. Once they have, reload this page or sign in again. No need to register twice.</p>

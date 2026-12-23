@@ -1135,6 +1135,33 @@ await step('festive', async () => {
   ok('The board view is remembered', (await K.locator('.kanban').count()) === 1);
   await K.click('.vsw button:has-text("List")');
 
+  // Edit and priority.
+  await q(`update day_logs set plan = plan || $3::jsonb where person_id=$1 and date=$2`, [ids.Khushi, istToday, JSON.stringify([{ id: 'as1', text: 'Task from HR', status: 'todo', assignedBy: ids.Krish, assignedByName: 'Krish', priority: 'low' }])]);
+  await go(K, '/home');
+  await K.fill('#newtask', 'Urgent client call');
+  await K.selectOption('select[name="newtask-prio"]', 'high');
+  await K.click('#sec-tasks button:has-text("Add task")'); await K.waitForTimeout(900);
+  ok('New task saved with its priority', (await kplan()).find((x) => x.text === 'Urgent client call')?.priority === 'high');
+  const rows = async () => (await K.locator('#sec-tasks .trow:not(.th) .ttx').allTextContents()).map((x) => x.trim());
+  ok('Sorted by priority: High first, done last', /^High\s*Urgent client call/.test((await rows())[0]) && /Board task (one|three)/.test((await rows()).slice(-1)[0]), (await rows()).join(' | ').slice(0, 140));
+  await K.selectOption('select[name="task-sort"]', 'added');
+  ok('"Order added" keeps the original order', /Board task one/.test((await rows())[0]));
+  await K.selectOption('select[name="task-sort"]', 'priority');
+  ok('Each task shows an edit button', (await K.locator('#sec-tasks .trow .tedit').count()) === (await kplan()).length);
+  await K.locator('#sec-tasks .trow', { hasText: 'Board task two' }).locator('.tedit').click();
+  await K.waitForSelector('.sheet:has-text("Edit task")', { timeout: 5000 }).catch(() => {});
+  await K.fill('.sheet input[name="te-text"]', 'Board task two (renamed)'); await K.selectOption('.sheet select[name="te-prio"]', 'low');
+  await K.click('.sheet button[name="te-save"]');
+  ok('Employee edits own task wording and priority', /Task updated/.test(await toast(K)) && (await kplan()).some((x) => x.text === 'Board task two (renamed)' && x.priority === 'low'));
+  await K.locator('#sec-tasks .trow', { hasText: 'Task from HR' }).locator('.tedit').click();
+  await K.waitForSelector('.sheet:has-text("Edit task")', { timeout: 5000 }).catch(() => {});
+  ok('HR’s task: wording locked, priority editable', await K.locator('.sheet input[name="te-text"]').getAttribute('readonly') !== null && /only its priority/.test(await K.textContent('.sheet')));
+  await K.selectOption('.sheet select[name="te-prio"]', 'high'); await K.click('.sheet button[name="te-save"]'); await toast(K);
+  ok('…its priority is saved', (await kplan()).find((x) => x.id === 'as1')?.priority === 'high');
+  await K.click('.vsw button:has-text("Board")');
+  ok('Board cards have edit buttons and High sits at the top of its column', (await K.locator('.kcard .tedit').count()) > 0 && /^High/.test((await K.locator('.kcol.k-todo .kcard .ktx').first().textContent()).trim()));
+  await K.click('.vsw button:has-text("List")');
+
   // HR: team tasks.
   await go(H, '/tasks');
   ok('HR has a Team tasks page', await H.locator('.side a[href="/tasks"]').count() > 0 && /completed|No tasks/.test(await H.textContent('main')));
@@ -1147,8 +1174,14 @@ await step('festive', async () => {
   await H.click('.vsw button:has-text("List")');
   await H.selectOption('select[name="tt-who"]', String(ids.Khushi));
   ok('List view, filtered to one person', (await H.locator('.tl-g').count()) === 1 && /Board task one/.test(await H.textContent('.tlist')));
+  await H.locator('.tl-g .trow', { hasText: 'Urgent client call' }).locator('.tedit').click();
+  await H.waitForSelector('.sheet:has-text("Edit task")', { timeout: 5000 }).catch(() => {});
+  await H.fill('.sheet input[name="te-text"]', 'Urgent client call (Axis)'); await H.fill('.sheet textarea[name="te-note"]', 'Bring the deck');
+  await H.click('.sheet button[name="te-save"]');
+  ok('HR edits a task on Team tasks (wording and note)', /Task updated/.test(await toast(H)) && (await kplan()).some((x) => x.text === 'Urgent client call (Axis)' && x.note === 'Bring the deck'));
+  ok('…audited', !!(await one("select 1 from audit_log where action='task.edit' and target_id=$1", [ids.Khushi])));
   await H.click('button:has-text("Assign a task")');
-  ok('Assign a task opens from Team tasks', await H.waitForSelector('.sheet #assign', { timeout: 5000 }).then(() => true, () => false));
+  ok('Assign a task opens from Team tasks, with a priority', await H.waitForSelector('.sheet #assign', { timeout: 5000 }).then(() => true, () => false) && await H.locator('.sheet select[name="t-prio"]').count() === 1);
   await H.keyboard.press('Escape');
 
   // HR clocks someone in and out.

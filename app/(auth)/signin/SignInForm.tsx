@@ -7,7 +7,7 @@ export function AuthBrand({ title, sub }: { title: string; sub?: string }) {
   return (
     <div className="auth-top">
       <div className="auth-brand">
-        <img className="logo lg" src="/logo.png" alt="Zetheta" />
+        <img className="logo lg" src="/logo.svg" alt="Zetheta" />
         <span><b>{title}</b>{sub && <small>{sub}</small>}</span>
       </div>
     </div>

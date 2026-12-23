@@ -83,3 +83,24 @@ export function reminderText(x: TaskExtra & { text: string }) {
     body: [slotLabel(x), x.link ? 'Link: ' + x.link : '', x.note || ''].filter(Boolean).join(' · ').slice(0, 300),
   };
 }
+
+/* ---------- priority ---------- */
+import type { Priority } from './db/schema';
+
+export const PRIORITIES: { k: Priority; l: string; c: string }[] = [
+  { k: 'high', l: 'High', c: 'bad' }, { k: 'medium', l: 'Medium', c: 'warn' }, { k: 'low', l: 'Low', c: 'mute' },
+];
+export const DEFAULT_PRIORITY: Priority = 'medium';
+export const asPriority = (v: unknown): Priority => (v === 'high' || v === 'low' ? v : 'medium');
+const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+export const prioRank = (x: { priority?: Priority }) => RANK[asPriority(x.priority)];
+export const prioOf = (x: { priority?: Priority }) => PRIORITIES[prioRank(x)];
+
+export type TaskSort = 'priority' | 'added';
+/** High first, then Medium, then Low; ties keep the order they were added. Finished tasks go to the end. */
+export function sortTasks<T extends { priority?: Priority; status?: string }>(list: T[], by: TaskSort = 'priority'): T[] {
+  if (by === 'added') return list;
+  return list.map((x, i) => ({ x, i }))
+    .sort((a, b) => (+(a.x.status === 'done') - +(b.x.status === 'done')) || (prioRank(a.x) - prioRank(b.x)) || (a.i - b.i))
+    .map((o) => o.x);
+}

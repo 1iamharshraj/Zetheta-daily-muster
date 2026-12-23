@@ -1,6 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
-import { cleanExtra, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
+import { asPriority, cleanExtra, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
 import { defaultKind, findType } from '@/lib/leave';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
@@ -12,14 +12,14 @@ import { addD } from '@/lib/time';
 import { computeLate, gameSet, holidayName, isWorkday } from '@/lib/rules';
 import { fmtShort, hm2m, isoAt, keyOf as keyOfNow } from '@/lib/time';
 import { notifyPerson } from '@/lib/notify';
-import type { LeaveKind, Mode, TaskStatus } from '@/lib/db/schema';
+import type { LeaveKind, Mode, Priority, TaskStatus } from '@/lib/db/schema';
 import { minsOf, tLabel } from '@/lib/time';
 
 type R = { ok?: string; error?: string };
 const person = async (id: number) => (await db.select().from(t.people).where(eq(t.people.id, id)).limit(1))[0];
 
 /** HR/superadmin assigns a task to one or more people for a day (today or later). */
-export async function assignTask(personIds: number[], date: string, text: string, extraIn?: Partial<TaskExtra>): Promise<R> {
+export async function assignTask(personIds: number[], date: string, text: string, extraIn?: Partial<TaskExtra> & { priority?: Priority }): Promise<R> {
   const me = await actionHr();
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Describe the task first.' };
@@ -34,7 +34,7 @@ export async function assignTask(personIds: number[], date: string, text: string
   const at = new Date().toISOString();
   for (const p of ppl) {
     const day = await getDay(p.id, date);
-    const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, ...extra }];
+    const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, priority: asPriority(extraIn?.priority), ...extra }];
     await upsertDay(p.id, date, { plan });
     await notifyPerson(p.id, `${extra!.meeting ? 'New meeting' : 'New task'} from ${shortName(me.fullName)}`, `${text} · ${date === today ? 'today' : fmtShort(date)}${extra!.from ? ', ' + slotLabel(extra!) : ''}${extra!.until ? ' ' + untilLabel(extra!) : ''}`, '/home#sec-tasks');
   }
@@ -195,4 +195,21 @@ export async function hrSetTaskStatus(personId: number, date: string, taskId: st
   await audit(me.id, 'task.status', personId, { date, text: task.text, from: task.status, to: status });
   refresh();
   return {};
+}
+
+/** HR edits any task on someone's list: wording, priority and note. Audited with the before and after. */
+export async function hrEditTask(personId: number, date: string, taskId: string, input: { text?: string; priority?: Priority; note?: string }): Promise<R> {
+  const me = await actionHr();
+  const day = await getDay(personId, date);
+  const task = day?.plan.find((x) => x.id === taskId);
+  if (!task) return { error: 'That task is no longer there. Refresh the page.' };
+  const text = String(input.text ?? task.text).trim().slice(0, 200);
+  if (!text) return { error: 'The task can’t be empty.' };
+  const note = input.note === undefined ? task.note : String(input.note).trim().slice(0, 1000);
+  const next = { ...task, text, priority: asPriority(input.priority ?? task.priority), ...(note ? { note } : { note: undefined }) };
+  await upsertDay(personId, date, { plan: day!.plan.map((x) => (x.id === taskId ? next : x)) });
+  await audit(me.id, 'task.edit', personId, { date, before: { text: task.text, priority: task.priority, note: task.note }, after: { text, priority: next.priority, note } });
+  if (text !== task.text) await notifyPerson(personId, 'Task updated', `${shortName(me.fullName)} changed a task: ${text}`, '/home#sec-tasks');
+  refresh();
+  return { ok: 'Task updated.' };
 }

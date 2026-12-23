@@ -13,7 +13,7 @@ async function show(it: ReminderItem) {
   const seen = 'rem:' + it.key;
   if (localStorage.getItem(seen)) return;
   localStorage.setItem(seen, '1');
-  const opts = { body: it.body, icon: '/logo.png', badge: '/logo.png', tag: 'task-' + it.key, data: { url: it.url } };
+  const opts = { body: it.body, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'task-' + it.key, data: { url: it.url } };
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/sw.js') : undefined;
   if (reg) await reg.showNotification(it.title, opts);
   else new Notification(it.title, opts);
