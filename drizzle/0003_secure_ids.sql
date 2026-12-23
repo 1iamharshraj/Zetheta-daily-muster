@@ -1,0 +1,1 @@
+ALTER TABLE "hr_records" ADD COLUMN "secure" text;

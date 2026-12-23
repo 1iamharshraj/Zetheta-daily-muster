@@ -2,7 +2,7 @@
  * End-to-end test of every feature, against a LOCAL demo database. Never point this at production.
  *
  *   DATABASE_URL=postgres://postgres:muster@localhost:54329/muster npm run db:seed -- --force
- *   DATABASE_URL=postgres://postgres:muster@localhost:54329/muster CRON_SECRET=dev-secret npm run dev
+ *   DATABASE_URL=postgres://postgres:muster@localhost:54329/muster CRON_SECRET=dev-secret DATA_KEY=dev-only-data-key-0123456789abcdef0123456789 npm run dev
  *   npm run test:e2e
  *
  * Uses a cached Chromium from ~/Library/Caches/ms-playwright (or PW_CHROMIUM=/path/to/chrome).
@@ -777,6 +777,88 @@ await step('cron', async () => {
   r = await (await fetch(U + '/api/cron/reminders?key=' + CRON)).json();
   ok('Second run sends nothing new (once a day each)', Array.isArray(r.sent) && r.sent.length === 0, JSON.stringify(r));
   await q("update app_config set value=$1 where key='settings'", [s0]);
+});
+
+sec('12b. Bank, PAN and Aadhaar (encrypted)');
+await step('ids', async () => {
+  const KEY = crypto.createHash('sha256').update(process.env.DATA_KEY || 'dev-only-data-key-0123456789abcdef0123456789').digest();
+  const openSealed = (x) => { const b = Buffer.from(x.slice(3), 'base64'); const d = crypto.createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString()); };
+  const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+  const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+  const vOk = (n) => { let c = 0; n.split('').reverse().map(Number).forEach((d, i) => { c = VD[c][VP[i % 8][d]]; }); return c === 0; };
+  let AAD = ''; for (let d = 0; d <= 9; d++) if (vOk('49876543210' + d)) AAD = '49876543210' + d;
+  const PAN = 'KHUSH1234K', ACCT = '50100987654321', BAD_AAD = AAD.slice(0, 11) + ((+AAD[11] + 1) % 10);
+  const kid = await pid('Khushi');
+  await q('update hr_records set secure=null where person_id=$1', [kid]);
+  await q("delete from audit_log where action like 'ids.%'");
+
+  const k = await login('khushi@example.com'); await closeGuide(k);
+  await go(k, '/profile');
+  const S = '#bank-ids';
+  ok('Profile has an encrypted "Bank and ID details" section', await k.locator(S).isVisible() && /Encrypted/.test(await k.textContent(S)));
+  ok('Old "don’t enter Aadhaar" note is gone', !(await k.content()).includes('Don’t enter Aadhaar'));
+  await k.fill(S + ' input[name="id-pan"]', 'ABC123');
+  await k.click(S + ' button:has-text("Save bank and ID details")');
+  ok('Bad PAN is refused', /PAN should be 10/.test(await toast(k)));
+  await k.fill(S + ' input[name="id-pan"]', PAN.toLowerCase());
+  await k.fill(S + ' input[name="id-aadhaar"]', BAD_AAD);
+  await k.click(S + ' button:has-text("Save bank and ID details")');
+  ok('Aadhaar with a typo (checksum) is refused', /typo/.test(await toast(k)));
+  await k.fill(S + ' input[name="id-aadhaar"]', AAD.replace(/(\d{4})(?=\d)/g, '$1 '));
+  await k.fill(S + ' input[name="id-bankHolder"]', 'Khushi Test');
+  await k.selectOption(S + ' select', 'Savings');
+  await k.fill(S + ' input[name="id-bankAcct"]', ACCT);
+  ok('A new account number asks to be typed twice', await k.locator(S + ' input[name="id-bankAcct2"]').isVisible());
+  await k.fill(S + ' input[name="id-bankAcct2"]', ACCT.slice(0, -1) + '0');
+  await k.fill(S + ' input[name="id-ifsc"]', 'hdfc0001234');
+  await k.fill(S + ' input[name="id-bankName"]', 'HDFC Bank');
+  await k.fill(S + ' input[name="id-bankBranch"]', 'Andheri East');
+  await k.click(S + ' button:has-text("Save bank and ID details")');
+  ok('Mismatched account numbers are refused', /don’t match/.test(await toast(k)));
+  await k.fill(S + ' input[name="id-bankAcct2"]', ACCT);
+  await k.click(S + ' button:has-text("Save bank and ID details")');
+  ok('Employee saves bank, PAN and Aadhaar', /saved/i.test(await toast(k)));
+
+  const row = await one('select secure from hr_records where person_id=$1', [kid]);
+  ok('Stored encrypted (no PAN, Aadhaar or account number in the database)', row?.secure?.startsWith('v1.') && ![PAN, AAD, ACCT, 'HDFC'].some((x) => row.secure.includes(x)));
+  const dec = openSealed(row.secure);
+  ok('Decrypts with DATA_KEY to what was typed (normalised)', dec.pan === PAN && dec.aadhaar === AAD && dec.bankAcct === ACCT && dec.ifsc === 'HDFC0001234' && dec.acctType === 'Savings');
+  ok('Audit log records which fields changed, not the values', await (async () => { const a = await one("select detail from audit_log where action='ids.save' and target_id=$1", [kid]); return a && a.detail.fields.includes('pan') && !JSON.stringify(a.detail).includes(PAN); })());
+
+  await go(k, '/profile');
+  const html = await k.content();
+  ok('Page sends only masked numbers to the browser', ![PAN, AAD, ACCT].some((x) => html.includes(x)) && html.includes('XXXX XXXX ' + AAD.slice(-4)) && html.includes('XXXXXX' + PAN.slice(-4)));
+  ok('Bank name and IFSC are shown as saved', (await k.inputValue(S + ' input[name="id-ifsc"]')) === 'HDFC0001234');
+  await k.fill(S + ' input[name="id-bankBranch"]', 'Powai');
+  await k.click(S + ' button:has-text("Save bank and ID details")'); await toast(k);
+  const dec2 = openSealed((await one('select secure from hr_records where person_id=$1', [kid])).secure);
+  ok('Saving without retyping keeps the masked numbers', dec2.pan === PAN && dec2.aadhaar === AAD && dec2.bankAcct === ACCT && dec2.bankBranch === 'Powai');
+  await k.click(S + ' button:has-text("Show full numbers")');
+  await k.waitForFunction((v) => document.querySelector('#bank-ids input[name="id-pan"]')?.value === v, PAN, { timeout: 5000 }).catch(() => {});
+  ok('"Show full numbers" reveals them', (await k.inputValue(S + ' input[name="id-pan"]')) === PAN);
+  ok('Viewing full numbers is audited', !!(await one("select 1 from audit_log where action='ids.view' and actor_id=$1 and target_id=$1", [kid])));
+  await k.click(S + ' button:has-text("Hide numbers")');
+  ok('"Hide numbers" clears them from the screen', (await k.inputValue(S + ' input[name="id-pan"]')) === '');
+
+  const h = await login('krish@example.com', { role: 'hr' });
+  await go(h, '/hr/records');
+  const tr = h.locator('tr', { hasText: await codeOf('Khushi') });
+  ok('Records list shows Bank & ID status', (await tr.textContent()).includes('Bank, PAN, Aadhaar') && (await h.content()).includes('Bank &amp; ID'));
+  await go(h, '/hr/records/' + kid);
+  ok('HR sees the masked numbers on the employee record', (await h.content()).includes('XXXXXX' + PAN.slice(-4)) && !(await h.content()).includes(PAN));
+  await h.click(S + ' button:has-text("Show full numbers")');
+  await h.waitForFunction((v) => document.querySelector('#bank-ids input[name="id-aadhaar"]')?.value === v, AAD, { timeout: 5000 }).catch(() => {});
+  ok('HR can reveal, and that is audited under HR’s name', (await h.inputValue(S + ' input[name="id-aadhaar"]')) === AAD && !!(await one("select 1 from audit_log where action='ids.view' and actor_id=$1 and target_id=$2", [await pid('Krish'), kid])));
+  await h.fill(S + ' input[name="id-aadhaar"]', '');
+  await h.click(S + ' button:has-text("Save bank and ID details")'); await toast(h);
+  const dec3 = openSealed((await one('select secure from hr_records where person_id=$1', [kid])).secure);
+  ok('HR can remove a number (reveal, clear, save)', dec3.aadhaar === '' && dec3.pan === PAN);
+
+  const v = await login('vritee@example.com'); await closeGuide(v);
+  await go(v, '/profile');
+  ok('Another employee sees none of it', !(await v.content()).includes(PAN.slice(-4) + '<') && !(await v.content()).includes('KHUSH'));
+  await go(v, '/hr/records/' + kid);
+  ok('Employees can’t open employee records', !v.url().includes('/hr/records'));
 });
 
 sec('13. Phone layout (390px) and timings');

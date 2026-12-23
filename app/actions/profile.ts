@@ -6,6 +6,8 @@ import { actionUser, actionHr } from '@/lib/auth';
 import { audit } from '@/lib/data';
 import { ADDR_FIELDS, JOB_FIELDS, PERSONAL_KEYS, addrText, pinOk, type Personal } from '@/lib/profile';
 import { parseDmy } from '@/lib/time';
+import { ID_KEYS, checkId, emptyIds, maskIds, normId, type IdKey, type Ids } from '@/lib/ids';
+import { readIds, secureReady, writeIds } from '@/lib/secure';
 
 type R = { ok?: string; error?: string };
 
@@ -98,4 +100,44 @@ export async function saveRecord(personId: number, fullName: string, personal: R
   await audit(me.id, 'record.save', personId, { jobBefore: prev?.job || null, jobAfter: j });
   refresh();
   return { ok: 'Record saved.' };
+}
+
+/* ---------- Bank details, PAN, Aadhaar (encrypted; see lib/secure.ts) ---------- */
+
+/** The person themself, or HR for anyone. Nobody else. */
+async function idsActor(personId?: number) {
+  const me = await actionUser();
+  if (!personId || personId === me.id) return { me, id: me.id };
+  if (me.sessionRole !== 'hr') throw new Error('Only HR can do this.');
+  return { me, id: personId };
+}
+
+/** Full numbers for the form. Every look is written to the audit log. */
+export async function revealIds(personId?: number): Promise<R & { ids?: Ids }> {
+  const { me, id } = await idsActor(personId);
+  if (!secureReady()) return { error: 'Secure storage isn’t set up yet. Ask the admin to add DATA_KEY.' };
+  const ids = (await readIds(id)) || emptyIds();
+  await audit(me.id, 'ids.view', id);
+  return { ids };
+}
+
+/** Save. A field sent as null keeps what was saved (masked numbers the user didn't touch). */
+export async function saveIds(personId: number | undefined, input: Partial<Record<IdKey, string | null>>): Promise<R & { masked?: Ids }> {
+  const { me, id } = await idsActor(personId);
+  if (!secureReady()) return { error: 'Secure storage isn’t set up yet. Ask the admin to add DATA_KEY.' };
+  const prev = (await readIds(id)) || emptyIds();
+  const next = { ...prev };
+  for (const k of ID_KEYS) {
+    const v = input[k];
+    if (v === null || v === undefined) continue;
+    next[k] = normId(k, v);
+    const err = checkId(k, next[k]);
+    if (err) return { error: err };
+  }
+  const changed = ID_KEYS.filter((k) => next[k] !== prev[k]);
+  if (!changed.length) return { ok: 'Nothing changed.', masked: maskIds(next) };
+  await writeIds(id, next);
+  await audit(me.id, 'ids.save', id, { fields: changed });
+  refresh();
+  return { ok: 'Bank and ID details saved.', masked: maskIds(next) };
 }

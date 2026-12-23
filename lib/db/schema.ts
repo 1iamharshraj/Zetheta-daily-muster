@@ -138,6 +138,8 @@ export const hrRecords = pgTable('hr_records', {
   personId: integer('person_id').primaryKey().references(() => people.id, { onDelete: 'cascade' }),
   personal: jsonb('personal').$type<Record<string, string | boolean>>().notNull().default({}),
   job: jsonb('job').$type<Record<string, string>>().notNull().default({}),
+  /** Bank details, PAN and Aadhaar, encrypted with DATA_KEY (lib/secure.ts). Never read it directly. */
+  secure: text('secure'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

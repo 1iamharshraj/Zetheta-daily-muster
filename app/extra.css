@@ -149,3 +149,6 @@ a { color: inherit; }
   .lt-row .chk{grid-column:span 1}
   .lt-fixed span:last-child{grid-column:1/-1}
 }
+
+/* bank & ID numbers */
+input.mono { letter-spacing: .05em; font-variant-numeric: tabular-nums; }

@@ -6,6 +6,8 @@ import { saveProfile, saveRecord, setPhoto } from '@/app/actions/profile';
 import { ADDR_FIELDS, JOB_FIELDS, profilePct, type Personal } from '@/lib/profile';
 import { GENDERS, RELATIONS, STATES } from '@/lib/constants';
 import { dmy } from '@/lib/time';
+import type { Ids } from '@/lib/ids';
+import { IdsForm } from './IdsForm';
 
 const REQ = <i className="req" aria-label="required">*</i>;
 const maskDate = (v: string) => {
@@ -45,6 +47,8 @@ async function photoToData(file: File) {
 export type ProfileProps = {
   mode: 'self' | 'hr'; personId: number; empNo: string; email: string; fullName: string; photo: string | null;
   personal: Personal; job: Record<string, string>;
+  /** Bank/PAN/Aadhaar, already masked on the server. */
+  ids: Ids | null; idsReady: boolean;
 };
 
 export function ProfileForm(props: ProfileProps) {
@@ -180,9 +184,11 @@ export function ProfileForm(props: ProfileProps) {
             <div className="form form6">{field('em2Name', 'Name', { cls: 't2' })}{field('em2Rel', 'Relationship', { cls: 't2', opts: RELATIONS })}{field('em2Phone', 'Contact number', { cls: 't2', type: 'tel' })}</div>
           </div>
         ) : <button type="button" className="btn sm addec2" onClick={() => setEc2(true)}><Icon n="plus" /> Add another emergency contact</button>}
-        <p className="note">Don’t enter Aadhaar, PAN or bank account numbers here. Give those to HR directly.</p>
+        <p className="note">Bank account, PAN and Aadhaar go in the encrypted section below.</p>
         <div className="row end"><button className="btn primary" disabled={pending} onClick={save}>{pending ? 'Saving…' : hr ? 'Save record' : 'Save profile'}</button></div>
       </section>
+
+      <IdsForm personId={hr ? personId : undefined} masked={props.ids} ready={props.idsReady} hr={hr} />
 
       {!hr && (
         <section className="card"><div className="sec-h"><h3>Employment details</h3><span className="count">filled by HR</span></div>

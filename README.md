@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-246%2F246%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-268%2F268%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -94,6 +94,7 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Weekly goals**: targets **set by HR**, auto-linked to daily numbers or updated with +/−; Friday self-review; HR feedback
 - **Privacy**: you see only your own attendance, tasks and goals
 - **My profile**: register-of-employees fields, photo, addresses, emergency contacts, completion meter
+- **Bank, PAN and Aadhaar**: encrypted with AES-256-GCM, shown masked (last 4 only), full numbers revealed on request and audited; PAN, IFSC and Aadhaar (Verhoeff checksum) are validated; the account number is typed twice
 - **Reminders** by email and browser push
 - **Light, dark and auto** themes · sidebar closes to an icon rail (remembered) · works on phones (bottom bar + menu)
 - **Practice period notice** before go-live explains why every number still reads 0
@@ -474,6 +475,7 @@ flowchart LR
 | `DATABASE_URL` | ✅ | Neon pooled URL (`…-pooler…/neondb?sslmode=verify-full`) |
 | `CRON_SECRET` | ✅ | Long random string; the reminders endpoint requires it |
 | `APP_URL` | ✅ | Public URL, used in email links |
+| `DATA_KEY` | ✅* | Encrypts bank, PAN and Aadhaar numbers (32+ random characters, e.g. `openssl rand -base64 48`). *Without it that section stays switched off. **Back it up: losing it loses those numbers.** Never change it once data is saved |
 | `AUTH_SECRET` | — | Signs password-reset links (falls back to `CRON_SECRET`). Changing it voids open links |
 | `HR_EMAILS` | — | Comma-separated emails that get HR the moment they create a password (bootstrap) |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | — | Email reminders and notifications |
@@ -506,7 +508,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **246 checks across 17 sections**: configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **268 checks across 18 sections**: bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.
@@ -558,7 +560,7 @@ e2e/                  end-to-end suite
 - **HR 2-step**: TOTP (RFC 6238); superadmins can reset it.
 - **Account takeover guards**: HR/superadmin entries link by email only; HR rights are re-checked on every request; there is always at least one superadmin.
 - **Server actions**: built-in origin checks (CSRF); input is validated and length-limited.
-- **Privacy (DPDP Act 2023)**: personal details are visible only to the person and HR. No Aadhaar, PAN or bank numbers are stored (the UI says so).
+- **Privacy (DPDP Act 2023)**: personal details are visible only to the person and HR. Bank, PAN and Aadhaar numbers are encrypted at rest with a key kept outside the database (`DATA_KEY`), sent to the browser only masked, and every full view is written to the audit log. Aadhaar is voluntary (the form says so), per the Aadhaar Act.
 - **Audit log** of HR actions with before/after.
 - **Secrets**: `.env*` and `team-logins.md` are git-ignored; the e2e suite refuses to run against Neon.
 

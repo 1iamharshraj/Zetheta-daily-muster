@@ -78,12 +78,14 @@ export async function getWeeks(personIds: number[], monday: string) {
   return new Map(rows.map((w) => [w.personId, w]));
 }
 
+/** hr_records without the encrypted bank/ID column (that's read only through lib/secure.ts). */
+const HR_COLS = { personId: t.hrRecords.personId, personal: t.hrRecords.personal, job: t.hrRecords.job, updatedAt: t.hrRecords.updatedAt };
 export async function getHr(personId: number) {
-  const r = await db.select().from(t.hrRecords).where(eq(t.hrRecords.personId, personId)).limit(1);
+  const r = await db.select(HR_COLS).from(t.hrRecords).where(eq(t.hrRecords.personId, personId)).limit(1);
   return r[0] || null;
 }
 export async function getAllHr() {
-  const r = await db.select().from(t.hrRecords);
+  const r = await db.select(HR_COLS).from(t.hrRecords);
   return new Map(r.map((x) => [x.personId, x]));
 }
 
