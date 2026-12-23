@@ -6,6 +6,7 @@ import { gameSet, isWorkday, liveLeave } from '@/lib/rules';
 import { addD, dow, fmtShort, hm2m, keyOf, m2label, minsOf, monday } from '@/lib/time';
 import { deliver } from '@/lib/notify';
 import { shortName } from '@/lib/names';
+import { remindAtMin, reminderText } from '@/lib/tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,14 @@ export async function GET(req: NextRequest) {
   }
   const now = await dbNow();
   const k = keyOf(now), m = minsOf(now), s = await getSettings();
-  if (!isWorkday(s, k) || k < s.goLive) return NextResponse.json({ skipped: 'not a working day' });
+  const taskSent = await taskReminders(k, m, s.reminders?.push !== false, s.reminders?.email !== false);
+  if (!isWorkday(s, k) || k < s.goLive) return NextResponse.json({ skipped: 'not a working day', sent: taskSent });
 
   const ppl = await db.select().from(t.people).where(and(eq(t.people.status, 'active'), sql`${t.people.passwordHash} is not null`));
   const ids = ppl.map((p) => p.id);
   const [days, weeks] = await Promise.all([loadDays(ids, k, k), getWeeks(ids, monday(k))]);
   const start = hm2m(s.officeStart), grace = start + +s.graceMin, planBy = hm2m(s.planBy), eodBy = hm2m(s.eodBy);
-  const sent: string[] = [];
+  const sent: string[] = [...taskSent];
 
   for (const p of ppl) {
     const rec = days.get(p.id)![k], lv = liveLeave(rec?.leave), full = !!(lv && !lv.half), wk = weeks.get(p.id), first = shortName(p.fullName);
@@ -80,4 +82,28 @@ export async function GET(req: NextRequest) {
     }
   }
   return NextResponse.json({ at: now.toISOString(), sent });
+}
+
+/**
+ * Reminders for timed tasks and meetings (any day, not only working days).
+ * Due from the reminder time until the task starts (or 20 min after, if this run came late); once per task.
+ * The open app tab shows the same reminder on time with the same tag, so the browser shows only one.
+ */
+async function taskReminders(k: string, m: number, push: boolean, email: boolean) {
+  const out: string[] = [];
+  const rows = await db.select({ personId: t.dayLogs.personId, plan: t.dayLogs.plan, empNo: t.people.empNo, email: t.people.email })
+    .from(t.dayLogs).innerJoin(t.people, eq(t.people.id, t.dayLogs.personId))
+    .where(and(eq(t.dayLogs.date, k), eq(t.people.status, 'active'), sql`exists (select 1 from jsonb_array_elements(${t.dayLogs.plan}) e where e ? 'from')`));
+  for (const r of rows) {
+    for (const x of r.plan) {
+      const at = remindAtMin(x);
+      if (at === null || x.status === 'done' || m < at || m > hm2m(x.from!) + 20) continue;
+      const ins = await db.insert(t.reminderLog).values({ personId: r.personId, date: k, kind: 'task:' + x.id }).onConflictDoNothing().returning();
+      if (!ins.length) continue;
+      const { title, body } = reminderText(x);
+      await deliver({ id: r.personId, email: r.email }, title, body, '/home#sec-tasks', { push, email: email && !!x.meeting, tag: 'task-' + k + ':' + x.id });
+      out.push(`${r.empNo}:task`);
+    }
+  }
+  return out;
 }

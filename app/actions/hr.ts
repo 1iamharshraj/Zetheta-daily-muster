@@ -1,5 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
+import { cleanExtra, slotLabel, type TaskExtra } from '@/lib/tasks';
 import { defaultKind, findType } from '@/lib/leave';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
@@ -17,10 +18,12 @@ type R = { ok?: string; error?: string };
 const person = async (id: number) => (await db.select().from(t.people).where(eq(t.people.id, id)).limit(1))[0];
 
 /** HR/superadmin assigns a task to one or more people for a day (today or later). */
-export async function assignTask(personIds: number[], date: string, text: string): Promise<R> {
+export async function assignTask(personIds: number[], date: string, text: string, extraIn?: Partial<TaskExtra>): Promise<R> {
   const me = await actionHr();
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Describe the task first.' };
+  const { extra, error } = cleanExtra(extraIn);
+  if (error) return { error };
   const today = keyOfNow(await dbNow());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || date > addD(today, 90)) return { error: 'Pick today or a day in the next 3 months.' };
   const ids = [...new Set(personIds.map(Number))].filter(Boolean);
@@ -30,11 +33,11 @@ export async function assignTask(personIds: number[], date: string, text: string
   const at = new Date().toISOString();
   for (const p of ppl) {
     const day = await getDay(p.id, date);
-    const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at }];
+    const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, ...extra }];
     await upsertDay(p.id, date, { plan });
-    await notifyPerson(p.id, `New task from ${shortName(me.fullName)}`, `${text}${date === today ? ' (today)' : ' · ' + fmtShort(date)}`, '/home#sec-tasks');
+    await notifyPerson(p.id, `${extra!.meeting ? 'New meeting' : 'New task'} from ${shortName(me.fullName)}`, `${text} · ${date === today ? 'today' : fmtShort(date)}${extra!.from ? ', ' + slotLabel(extra!) : ''}`, '/home#sec-tasks');
   }
-  await audit(me.id, 'task.assign', ppl.length === 1 ? ppl[0].id : null, { to: ppl.map((p) => p.id), date, text });
+  await audit(me.id, 'task.assign', ppl.length === 1 ? ppl[0].id : null, { to: ppl.map((p) => p.id), date, text, ...extra });
   refresh();
   return { ok: ppl.length === 1 ? `Task assigned to ${shortName(ppl[0].fullName)}.` : `Task assigned to ${ppl.length} people.` };
 }

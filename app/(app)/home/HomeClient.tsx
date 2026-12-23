@@ -7,6 +7,9 @@ import { Icon } from '@/components/Icon';
 import { Bar, Chip, Modal, PBar, useAction } from '@/components/ui';
 import { LeaveModal } from '@/components/LeaveModal';
 import { PracticeNote } from '@/components/PracticeNote';
+import { MemeHost, showMeme, useClockInMeme } from '@/components/Memes';
+import { TaskExtras } from '@/components/TaskExtras';
+import { NotifyNudge } from '@/components/TaskReminders';
 import { clockIn, clockOut, saveSummary, addTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
 import { METRICS, TSTAT, modeLabel } from '@/lib/constants';
 import { fmtLong, fmtShort, hm2m, hrs, kd, m2label, minsOf, num, tLabel, TZ } from '@/lib/time';
@@ -68,6 +71,8 @@ export function HomeClient({ d }: { d: D }) {
   const { now } = useNow(d.serverNow);
   const { run, pending, toast } = useAction();
   const router = useRouter();
+  const fun = s.memes !== false;
+  useClockInMeme(fun, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null);
   const modes: Mode[] = d.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
   const [mode, setMode] = useState<Mode>(rec?.intent && modes.includes(rec.intent) ? rec.intent : modes[0]);
   const [note, setNote] = useState(rec?.meetingNote || '');
@@ -150,6 +155,7 @@ export function HomeClient({ d }: { d: D }) {
             </section>
           </div>
         </div>
+        {fun && <MemeHost />}
       </main>
       {wrap && <WrapModal d={d} onClose={() => setWrap(false)} />}
       {leave && <LeaveModal s={s} today={today} onClose={() => setLeave(false)} goToLeave />}
@@ -250,13 +256,14 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
       {plan.length ? (<>
         <Bar v={done} max={plan.length} />
         <div className="tsum">{(Object.keys(TSTAT) as TaskStatus[]).filter((k) => cnt[k]).map((k) => <Chip key={k} c={TSTAT[k].c}>{cnt[k]} {TSTAT[k].l.toLowerCase()}</Chip>)}</div>
+        {plan.some((x) => x.from && x.status !== 'done') && <NotifyNudge />}
         <div className="ttab" role="table" aria-label="Today’s tasks">
           <div className="trow th" role="row"><span className="tn">#</span><span className="ttx">Task</span><span>Status</span><span /></div>
           {plan.map((x, j) => (
             <div key={x.id} className={'trow s-' + x.status}>
               <span className="tn">{j + 1}</span>
-              <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}</span>
-              <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => run(() => setTaskStatus(x.id, e.target.value as TaskStatus))}>
+              <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}<TaskExtras x={x} /></span>
+              <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => { const v = e.target.value as TaskStatus; run(() => setTaskStatus(x.id, v), () => { if (v === 'done' && x.status !== 'done') showMeme('done', plan.every((y) => y.id === x.id || y.status === 'done') ? 'Every task done today!' : `Done: ${x.text}`); }); }}>
                 {(Object.keys(TSTAT) as TaskStatus[]).map((k) => <option key={k} value={k}>{TSTAT[k].l}</option>)}
               </select>
               {x.assignedBy || x.requestId ? <span className="x" aria-hidden="true" title={x.assignedBy ? 'Assigned by HR, so it can’t be removed' : 'You accepted this request, so it stays on your list'} /> : <button className="x" onClick={() => run(() => deleteTask(x.id))} aria-label={`Remove task ${j + 1}`}>×</button>}
@@ -360,7 +367,7 @@ function WrapModal({ d, onClose }: { d: D; onClose: () => void }) {
       <div className="row end gap wrap">
         <span className="note">{ok ? 'Ready when you are.' : 'Write at least a sentence.'}</span>
         {out ? <button className="btn primary" disabled={pending || !ok} onClick={() => run(() => saveSummary(sum), onClose)}>Save summary</button>
-          : <button className="btn primary" disabled={pending || !ok} onClick={() => run(() => clockOut(sum), onClose)}>Submit &amp; clock out</button>}
+          : <button className="btn primary" disabled={pending || !ok} onClick={() => run(() => clockOut(sum), () => { onClose(); const nm = minsOf(new Date()), eod = hm2m(d.s.eodBy); if (d.type !== 'part' && nm < eod) showMeme('early', `Clocked out before ${m2label(eod)}. Enjoy the evening!`, 'out:' + d.today); else if (nm > eod + 120) showMeme('lateOut', `It’s ${m2label(nm)}. Go home!`, 'out:' + d.today); else showMeme('out', 'Clocked out. See you tomorrow!', 'out:' + d.today); })}>Submit &amp; clock out</button>}
       </div>
     </Modal>
   );
@@ -374,7 +381,7 @@ function BlockerModal({ initial, onClose }: { initial: string; onClose: () => vo
       <label className="fl">What’s stopping you, and who or what are you waiting on?
         <textarea rows={4} maxLength={400} value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Need the updated demo deck from Shama before the HDFC call." />
       </label>
-      <div className="row end gap"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={pending} onClick={() => run(() => setBlocker(v), onClose)}>Flag it</button></div>
+      <div className="row end gap"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={pending} onClick={() => run(() => setBlocker(v), () => { onClose(); showMeme('blocker', 'Blocker flagged. Your senior can see it now.'); })}>Flag it</button></div>
     </Modal>
   );
 }

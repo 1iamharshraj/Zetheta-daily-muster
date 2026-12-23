@@ -19,6 +19,8 @@ export type Settings = {
   selfTasks: boolean;
   /** Leave types HR configures (LWP is built in and not listed). */
   leaveTypes: LeaveType[];
+  /** Fun memes at clock-in/out, finished tasks, blockers. HR can switch them off for everyone. */
+  memes: boolean;
 };
 
 export const DEFAULTS: Settings = {
@@ -28,6 +30,7 @@ export const DEFAULTS: Settings = {
   leaveYearStartMonth: 4, goLive: '2026-11-16', lateAppliesToWfh: false, lateAppliesToRemote: true,
   workdays: [1, 2, 3, 4, 5], holidays: [], gamesdays: [],
   reminders: { email: true, push: true },
+  memes: true,
   selfTasks: true,
   leaveTypes: DEFAULT_LEAVE_TYPES,
 };

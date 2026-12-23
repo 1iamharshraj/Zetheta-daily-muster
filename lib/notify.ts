@@ -44,13 +44,13 @@ export async function sendEmail(to: string, subject: string, body: string, url?:
   return true;
 }
 
-export async function sendPush(personIds: number[], title: string, body: string, url = '/home') {
+export async function sendPush(personIds: number[], title: string, body: string, url = '/home', tag?: string) {
   if (!setupPush() || !personIds.length) return 0;
   const subs = await db.select().from(t.pushSubs).where(inArray(t.pushSubs.personId, personIds));
   let n = 0;
   await Promise.all(subs.map(async (s) => {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url }), { TTL: 3600 });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url, tag }), { TTL: 3600 });
       n++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
@@ -61,9 +61,9 @@ export async function sendPush(personIds: number[], title: string, body: string,
 }
 
 /** Push + email to one person. Never throws. */
-export async function deliver(p: { id: number; email: string | null }, title: string, body: string, url: string, channels = { email: true, push: true }) {
+export async function deliver(p: { id: number; email: string | null }, title: string, body: string, url: string, channels: { email: boolean; push: boolean; tag?: string } = { email: true, push: true }) {
   const res = { push: 0, email: false };
-  try { if (channels.push) res.push = await sendPush([p.id], title, body, url); } catch { /* ignore */ }
+  try { if (channels.push) res.push = await sendPush([p.id], title, body, url, channels.tag); } catch { /* ignore */ }
   try { if (channels.email && p.email) res.email = await sendEmail(p.email, title, body, url); } catch { /* ignore */ }
   return res;
 }

@@ -5,23 +5,40 @@ import { assignTask, withdrawTask } from '@/app/actions/hr';
 import { TSTAT } from '@/lib/constants';
 import { addD, fmtShort } from '@/lib/time';
 import type { TaskStatus } from '@/lib/db/schema';
+import { DEFAULT_REMIND, REMIND_OPTS, slotLabel, type TaskExtra } from '@/lib/tasks';
+import { TaskExtras } from './TaskExtras';
 
 /** HR/superadmin: assign a task to one person (fixed) or pick several. */
 export function AssignTask({ people, today, fixed }: { people: { id: number; name: string }[]; today: string; fixed?: { id: number; name: string } }) {
   const [text, setText] = useState('');
   const [date, setDate] = useState(today);
   const [sel, setSel] = useState<number[]>(fixed ? [fixed.id] : []);
+  const [more, setMore] = useState(false);
+  const blank: TaskExtra = { from: '', to: '', meeting: false, link: '', note: '', remind: DEFAULT_REMIND };
+  const [x, setX] = useState<TaskExtra>(blank);
+  const setK = <K extends keyof TaskExtra>(k: K, v: TaskExtra[K]) => setX((o) => ({ ...o, [k]: v }));
   const { run, pending } = useAction();
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const submit = () => run(() => assignTask(sel, date, text), () => { setText(''); if (!fixed) setSel([]); });
+  const submit = () => run(() => assignTask(sel, date, text, more ? x : undefined), () => { setText(''); setX(blank); setMore(false); if (!fixed) setSel([]); });
   return (
     <section className="card" id="assign">
-      <div className="sec-h"><h3>Assign a task{fixed ? ` to ${fixed.name}` : ''}</h3><span className="count">shows on their task list</span></div>
+      <div className="sec-h"><h3>Assign a task or meeting{fixed ? ` to ${fixed.name}` : ''}</h3><span className="count">shows on their task list</span></div>
       <div className="form">
         <label className="wide">Task<input type="text" maxLength={200} value={text} placeholder="e.g. Send the MoU draft to Axis Capital"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} /></label>
         <label>For<input type="date" min={today} max={addD(today, 90)} value={date} onChange={(e) => setDate(e.target.value)} /></label>
       </div>
+      {more ? (
+        <div className="form assign-more">
+          <label className="chk wide"><input type="checkbox" checked={!!x.meeting} onChange={(e) => setK('meeting', e.target.checked)} /> This is a meeting or call</label>
+          <label>From{x.meeting ? '' : ' (optional)'}<input type="time" name="t-from" value={x.from} onChange={(e) => setK('from', e.target.value)} /></label>
+          <label>To (optional)<input type="time" name="t-to" value={x.to} disabled={!x.from} onChange={(e) => setK('to', e.target.value)} /></label>
+          <label>Reminder<select name="t-remind" value={x.remind} disabled={!x.from} onChange={(e) => setK('remind', +e.target.value)}>
+            {REMIND_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}</select></label>
+          <label className="wide">Link (optional)<input type="url" name="t-link" maxLength={500} value={x.link} placeholder="Meeting link, doc or sheet: https://meet.google.com/…" onChange={(e) => setK('link', e.target.value)} /></label>
+          <label className="wide">Note (optional)<textarea name="t-note" rows={3} maxLength={1000} value={x.note} placeholder="Agenda, what to prepare, who to contact…" onChange={(e) => setK('note', e.target.value)} /></label>
+        </div>
+      ) : <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(true)}>+ Time, meeting link or note</button>}
       {!fixed && (
         <div className="mets" role="group" aria-label="Assign to">
           <label style={{ fontWeight: 600 }}><input type="checkbox" checked={sel.length === people.length && people.length > 0} onChange={(e) => setSel(e.target.checked ? people.map((p) => p.id) : [])} />Everyone</label>
@@ -29,14 +46,14 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
         </div>
       )}
       <div className="row end gap">
-        <span className="note">{date === today ? 'For today.' : `For ${fmtShort(date)}.`} They’re notified; they update its status but can’t delete it. Assign tomorrow’s work by the evening so it’s waiting when they clock in.</span>
+        <span className="note">{date === today ? 'For today' : `For ${fmtShort(date)}`}{more && x.from ? `, ${slotLabel(x)}` : ''}. They’re notified{more && x.from && x.remind! >= 0 ? ' now and again before it starts' : ''}; they update its status but can’t delete it. Assign tomorrow’s work by the evening so it’s waiting when they clock in.</span>
         <button className="btn primary" disabled={pending || !text.trim() || !sel.length} onClick={submit}>Assign{sel.length > 1 ? ` to ${sel.length}` : ''}</button>
       </div>
     </section>
   );
 }
 
-export type AssignedRow = { personId: number; name: string; date: string; id: string; text: string; status: TaskStatus; by: string };
+export type AssignedRow = { personId: number; name: string; date: string; id: string; text: string; status: TaskStatus; by: string } & TaskExtra;
 
 /** Tracker of tasks HR assigned, with live status from the employee. */
 export function AssignedList({ rows, today, title = 'Assigned tasks', showName = true }: { rows: AssignedRow[]; today: string; title?: string; showName?: boolean }) {
@@ -51,7 +68,8 @@ export function AssignedList({ rows, today, title = 'Assigned tasks', showName =
       {shown.length ? (
         <ul className="mini">{shown.map((r) => (
           <li key={r.personId + r.date + r.id}>
-            <span>{showName && <b>{r.name} · </b>}{r.text} <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)} · from {r.by}</span>
+            <span>{showName && <b>{r.name} · </b>}{r.text} <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)}{r.from ? ' ' + slotLabel(r) : ''} · from {r.by}</span>
+              <TaskExtras x={r} compact />
               {r.date < today && r.status !== 'done' && <> <Chip c="warn">overdue</Chip></>}</span>
             <span className="row gap"><Chip c={TSTAT[r.status].c}>{TSTAT[r.status].l}</Chip>
               {r.status !== 'done' && <button className="link" disabled={pending} onClick={() => run(() => withdrawTask(r.personId, r.date, r.id))}>Withdraw</button>}</span>

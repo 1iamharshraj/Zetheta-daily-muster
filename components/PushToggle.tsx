@@ -10,11 +10,11 @@ const b64ToBytes = (b64: string) => {
 };
 
 export function PushToggle() {
-  const [state, setState] = useState<'loading' | 'unsupported' | 'off' | 'on' | 'blocked' | 'nokey'>('loading');
+  const [state, setState] = useState<'loading' | 'unsupported' | 'off' | 'on' | 'blocked' | 'nokey' | 'local'>('loading');
   const { run, pending } = useAction();
   useEffect(() => {
     (async () => {
-      if (!KEY) return setState('nokey');
+      if (!KEY) return setState(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission === 'granted' ? 'local' : Notification.permission === 'denied' ? 'blocked' : 'nokey');
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) return setState('unsupported');
       if (Notification.permission === 'denied') return setState('blocked');
       const reg = await navigator.serviceWorker.register('/sw.js');
@@ -32,6 +32,14 @@ export function PushToggle() {
     if (!r.error) setState('on');
     return r;
   });
+  // No server push yet: still allow notifications, shown by the open tab (task and meeting reminders).
+  const allowLocal = () => run(async () => {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { setState('blocked'); return { error: 'Notifications are blocked. Allow them in your browser settings.' }; }
+    if ('serviceWorker' in navigator) await navigator.serviceWorker.register('/sw.js').catch(() => {});
+    setState('local');
+    return { ok: 'Notifications allowed in this browser.' };
+  });
   const off = () => run(async () => {
     const reg = await navigator.serviceWorker.getRegistration('/sw.js');
     const sub = await reg?.pushManager.getSubscription();
@@ -42,8 +50,11 @@ export function PushToggle() {
 
   return (
     <>
-      <p className="hint">Get a nudge on this phone or computer if you haven’t clocked in, planned tasks or written your summary on time. Reminders also come by email.</p>
-      {state === 'nokey' && <p className="note">Browser reminders aren’t set up on the server yet. Email reminders still work.</p>}
+      <p className="hint">Get a nudge on this phone or computer before a meeting or timed task starts, and if you haven’t clocked in, planned tasks or written your summary on time. Some reminders also come by email.</p>
+      {state === 'nokey' && <><p className="note">Meeting and task reminders show while the muster is open in a browser tab. Allow notifications to get them.</p>
+        <div className="row"><button className="btn primary" disabled={pending} onClick={allowLocal}>Allow notifications</button></div></>}
+      {state === 'local' && <><div className="row gap"><span className="chip ok">Allowed in this browser</span></div>
+        <p className="note">Reminders show while the muster is open in a tab. Keep a tab open during the day.</p></>}
       {state === 'unsupported' && <p className="note">This browser can’t show reminders. On iPhone, add the muster to your Home Screen first (Share → Add to Home Screen), then open it from there.</p>}
       {state === 'blocked' && <p className="note">Notifications are blocked for this site. Allow them in your browser’s site settings, then reload.</p>}
       {state === 'off' && <div className="row"><button className="btn primary" disabled={pending} onClick={on}>Turn on reminders</button></div>}

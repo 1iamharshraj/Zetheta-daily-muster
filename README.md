@@ -95,7 +95,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Privacy**: you see only your own attendance, tasks and goals
 - **My profile**: register-of-employees fields, photo, addresses, emergency contacts, completion meter
 - **Bank, PAN and Aadhaar**: encrypted with AES-256-GCM, shown masked (last 4 only), full numbers revealed on request and audited; PAN, IFSC and Aadhaar (Verhoeff checksum) are validated; the account number is typed twice
-- **Reminders** by email and browser push
+- **Reminders** by email and browser push, including a reminder before each meeting or timed task (shown by the open tab on time, and pushed by the server for closed tabs)
+- **A little fun**: a meme when you clock in 15+ or 30+ min late or just inside the grace period, finish a task, flag a blocker, or clock out (early, on time, or 2+ hours after the summary time). Once a day, never on WFH or excused days, never blocks the screen; HR can switch memes off in Settings
 - **Light, dark and auto** themes · sidebar closes to an icon rail (remembered) · works on phones (bottom bar + menu)
 - **Practice period notice** before go-live explains why every number still reads 0
 
@@ -105,7 +106,7 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Team overview** (live): who's in, late, missing or on leave; rings; filters; *Needs your attention*
 - **Attendance sheet** (muster roll): people × days, late marks, ½-day flags, output totals, copy to Google Sheets
 - **HR desk**: approve/reject leave with a comment, review past-day edits (reject = revert), convert absences, balances, HR to-do
-- **Assign tasks** to one person or many, track status, withdraw
+- **Assign tasks and meetings** to one person or many, with an optional **time slot** (from/to), **meeting link** (Meet, Zoom, Teams… shown as a *Join* button), **note** and **reminder** (at start, 5/10/15/30/60 min before); track status, withdraw
 - **Spot checks**: "Seen" / "Not in" (Not in = absent)
 - **Person pages**: excuse late marks, correct times, full day-by-day history
 - **Weekly reviews**: set each person's weekly targets (up to 4 weeks ahead), then status + feedback
@@ -184,7 +185,7 @@ flowchart LR
         PG[("PostgreSQL 18<br/>pooled connection")]
     end
 
-    GHA["GitHub Actions<br/>every 15 min, 08:30–21:00 IST"]
+    GHA["GitHub Actions<br/>every 5 min, 07:30–22:30 IST"]
     SMTP["SMTP<br/>(email reminders)"]
     PUSH["Web Push<br/>(VAPID)"]
 
@@ -451,7 +452,7 @@ flowchart LR
     GH --> CI["CI: typecheck · unit tests · build"]
     GH --> V["Vercel build & deploy (sin1)"]
     V --> N[("Neon Postgres")]
-    GHA["GitHub Actions cron"] -->|every 15 min| V
+    GHA["GitHub Actions cron"] -->|every 5 min| V
 ```
 
 1. **Database.** Create a Neon project (Singapore) and copy the **pooled** connection string. Then:
@@ -461,7 +462,7 @@ flowchart LR
    ```
    `--issue-passwords` prints one-time passwords; people sign in with their **employee code** and must choose their own password.
 2. **Vercel.** Import the repo and set the [environment variables](#-configuration). `vercel.json` pins functions to `sin1` (next to Neon).
-3. **Reminders.** In GitHub, under *Settings → Secrets and variables → Actions*, add `APP_URL` and `CRON_SECRET`. The `Reminders` workflow then calls the app every 15 minutes, 08:30–21:00 IST, Mon–Sat. (Vercel Hobby allows only a daily cron; on Pro you could use Vercel Cron instead.)
+3. **Reminders.** In GitHub, under *Settings → Secrets and variables → Actions*, add `APP_URL` and `CRON_SECRET`. The `Reminders` workflow then calls the app every 5 minutes, 07:30–22:30 IST, every day (meeting reminders need it often; GitHub may start runs a few minutes late, but the open app tab shows reminders on time). (Vercel Hobby allows only a daily cron; on Pro you could use Vercel Cron instead.)
 4. **Push notifications** (optional). Run `npx web-push generate-vapid-keys`, then set the three VAPID variables.
 5. **Email** (optional). Set the SMTP variables, e.g. a Google Workspace app password.
 6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules* (go-live date, holidays), and adds emails for anyone who'll sign in with one.
@@ -612,7 +613,7 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 - [ ] **Sign-in rate limiting** per account/IP (today: 1 s delay per failed attempt)
 - [ ] **Audit log viewer** for HR (data is recorded, but there's no page yet)
 - [ ] **Team leave calendar** and **bulk approve** on the HR desk
-- [ ] **Assigned tasks**: due time, priority, recurring tasks, comments
+- [ ] **Assigned tasks**: priority, recurring tasks, comments
 - [ ] **Weekend/holiday check-ins**: decide whether to block them or record them as overtime/comp-off
 - [ ] **Notification retries** and a delivery log (email/push are fire-and-forget today)
 - [ ] **Long-term backups**: nightly `pg_dump` to storage for the 5-year retention requirement (Neon PITR is short)

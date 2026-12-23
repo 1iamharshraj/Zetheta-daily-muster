@@ -9,6 +9,9 @@ import { shortName } from '@/lib/names';
 import { asTheme, SIDE_COOKIE, THEME_COOKIE } from '@/lib/theme';
 import { Shell, type DayState } from '@/components/Shell';
 import { Guide } from '@/components/Guide';
+import { TaskReminders, type ReminderItem } from '@/components/TaskReminders';
+import { remindAtMin, reminderText } from '@/lib/tasks';
+import { hm2m } from '@/lib/time';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireUser();
@@ -25,6 +28,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     cookies(),
   ]);
   const pct = profilePct(hr?.personal, !!me.photo, me.fullName).pct;
+  const reminders: ReminderItem[] = (day?.plan || []).flatMap((x) => {
+    const at = remindAtMin(x);
+    return at === null || x.status === 'done' ? [] : [{ key: today + ':' + x.id, at, until: hm2m(x.from!) + 5, url: '/home#sec-tasks', ...reminderText(x) }];
+  });
   const state: DayState = lv && !lv.half ? 'leave' : day?.checkOutAt ? 'out' : day?.checkInAt ? 'in' : 'none';
   return (
     <Shell
@@ -33,6 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       rail={jar.get(SIDE_COOKIE)?.value === 'rail'}
     >
       {children}
+      <TaskReminders items={reminders} />
       <Guide autoOpen={!me.guideSeen} s={s} hr={hrView} remote={me.type === 'remote'} />
     </Shell>
   );

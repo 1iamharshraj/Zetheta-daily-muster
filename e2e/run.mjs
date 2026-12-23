@@ -287,6 +287,8 @@ await step('day', async () => {
   ok('AC6: Clock out disabled until a real summary is written', await P.isDisabled('.sheet button.btn.primary'));
   await P.fill('.sheet textarea', 'Posted 3 updates, messaged 20 students. Waiting on NMIMS TPO.'); await P.click('.sheet button.btn.primary');
   ok('Clock out with summary', /Clocked out/.test(await toast(P)));
+  await P.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
+  ok('Clocking out shows a meme (on time: coat and out; early: SpongeBob)', (await P.locator('.meme[data-meme="out"], .meme[data-meme="early"]').count()) === 1);
   await P.waitForSelector('.clock .eyebrow:has-text("Day complete")'); ok('Day complete card shows hours and in/out', /Out/.test(await P.textContent('.clock')));
   await P.click('button:has-text("View or edit today’s summary")'); await P.fill('.sheet textarea', 'Posted 3 updates, messaged 20 students. NMIMS call moved to Monday.'); await P.click('.sheet button:has-text("Save summary")');
   ok('Summary can be edited after clock out', /Summary saved/.test(await toast(P)));
@@ -437,7 +439,7 @@ await step('profile', async () => {
   await P.fill('input[name=current]', 'muster-dev-1'); await P.fill('input[name=password]', 'new-password-1'); await P.click('button:has-text("Change password")');
   ok('Password changed', /Password changed/.test(await toast(P)));
   const p2 = await login('puneet@example.com', { pw: 'new-password-1' }); ok('New password works', p2.url().endsWith('/home'));
-  ok('Push toggle explains when the server has no push keys', /aren’t set up|Turn on reminders|can’t show/.test(await P.textContent('main')));
+  ok('Push toggle explains when the server has no push keys', /Allow notifications|Allowed in this browser|Turn on reminders|can’t show|blocked/.test(await P.textContent('main')));
   await shot(P, 'employee-profile');
 });
 
@@ -859,6 +861,151 @@ await step('ids', async () => {
   ok('Another employee sees none of it', !(await v.content()).includes(PAN.slice(-4) + '<') && !(await v.content()).includes('KHUSH'));
   await go(v, '/hr/records/' + kid);
   ok('Employees can’t open employee records', !v.url().includes('/hr/records'));
+});
+
+sec('12c. Meetings and timed tasks, reminders, and the fun bits');
+await step('timed', async () => {
+  const vid = ids.Vritee; // renamed to "Vriti" in section 11, so look up by id
+  const vCode = (await one('select emp_no from people where id=$1', [vid])).emp_no;
+  const nowM = (() => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); return h * 60 + m; })();
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const late = nowM > 23 * 60 + 30; // too close to midnight for a slot later today
+  const H2 = await login('krish@example.com', { role: 'hr' });
+  await go(H2, `/team/${vid}`);
+  const A = H2.locator('#assign');
+  await A.locator('button:has-text("Time, meeting link or note")').click();
+  ok('Assign form has time, meeting, link and note fields', await A.locator('input[name="t-from"]').isVisible() && await A.locator('textarea[name="t-note"]').isVisible() && await A.locator('input[name="t-link"]').isVisible());
+  await A.locator('input[type=text]').first().fill('Weekly sync with Axis');
+  await A.locator('label:has-text("This is a meeting") input').check();
+  await A.locator('button:has-text("Assign")').click();
+  ok('A meeting without a start time is refused', /needs a start time/.test(await toast(H2)));
+  if (!late) {
+    await A.locator('input[name="t-from"]').fill(hhmm(nowM + 5));
+    await A.locator('input[name="t-to"]').fill(hhmm(nowM + 2));
+    await A.locator('button:has-text("Assign")').click();
+    ok('End before start is refused', /after the start/.test(await toast(H2)));
+    await A.locator('input[name="t-to"]').fill(hhmm(Math.min(nowM + 35, 23 * 60 + 59)));
+    await A.locator('input[name="t-link"]').fill('javascript:alert(1)');
+    await A.locator('button:has-text("Assign")').click();
+    ok('A non-web link (javascript:) is refused', /web address/.test(await toast(H2)));
+    await A.locator('input[name="t-link"]').fill('meet.google.com/abc-defg-hij');
+    await A.locator('textarea[name="t-note"]').fill('Bring the pipeline numbers.\nAgenda in the doc.');
+    await A.locator('select[name="t-remind"]').selectOption('10');
+    await A.locator('button:has-text("Assign")').click();
+    ok('HR assigns a meeting with time, link and note', /assigned to Vrit/i.test(await toast(H2)));
+    const saved = (await one('select plan from day_logs where person_id=$1 and date=$2', [vid, istToday])).plan.find((x) => x.text === 'Weekly sync with Axis');
+    ok('Saved with slot, meeting flag, https link, note and reminder', saved && saved.from === hhmm(nowM + 5) && saved.meeting === true && saved.link === 'https://meet.google.com/abc-defg-hij' && /pipeline/.test(saved.note) && saved.remind === 10);
+
+    const V = await login('vritee@example.com'); await closeGuide(V);
+    const row = V.locator('.trow', { hasText: 'Weekly sync with Axis' });
+    ok('Employee sees "Meeting · time" on the task', /Meeting · \d/.test(await row.textContent()));
+    ok('Employee gets a Join button that opens the link in a new tab', (await row.locator('a.tlink').getAttribute('href')) === 'https://meet.google.com/abc-defg-hij' && (await row.locator('a.tlink').getAttribute('target')) === '_blank' && /Join/.test(await row.locator('a.tlink').textContent()));
+    ok('Employee sees the note', /Bring the pipeline numbers/.test(await row.textContent()));
+    // Headless Chrome reports "denied"; act like a browser that hasn't been asked yet.
+    await V.addInitScript(() => { if (window.Notification) Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true }); });
+    await V.reload(); await V.waitForSelector('.nudge', { timeout: 5000 }).catch(() => {});
+    ok('Task list offers to allow notifications', await V.locator('.nudge button:has-text("Allow notifications")').isVisible());
+    await go(H2, `/team/${vid}`);
+    ok('HR sees the time on the person’s day and in the tracker', /Meeting/.test(await H2.textContent('main')));
+
+    await q("delete from reminder_log where kind like 'task:%'");
+    let r = await (await fetch(U + '/api/cron/reminders', { headers: { authorization: 'Bearer ' + CRON } })).json();
+    ok('Cron sends the meeting reminder when it’s due', (r.sent || []).includes(vCode + ':task'), JSON.stringify(r).slice(0, 200));
+    r = await (await fetch(U + '/api/cron/reminders', { headers: { authorization: 'Bearer ' + CRON } })).json();
+    ok('…and only once', !(r.sent || []).some((x) => x.endsWith(':task')));
+
+    // Open tab shows the reminder itself (granted permission; fake the clock by making it due now).
+    const ctx = V.context();
+    await ctx.grantPermissions(['notifications'], { origin: U });
+    await V.addInitScript(() => {
+      window.__notes = [];
+      const N = function (t, o) { window.__notes.push(t); }; N.permission = 'granted'; N.requestPermission = async () => 'granted';
+      window.Notification = N;
+      navigator.serviceWorker.getRegistration = async () => undefined;
+    });
+    await V.reload(); await V.waitForTimeout(1500);
+    ok('Open tab shows the reminder (once, via the browser)', (await V.evaluate(() => window.__notes)).some((t) => /Meeting in 10 min: Weekly sync/.test(t)));
+    await V.reload(); await V.waitForTimeout(1200);
+    ok('Reloading doesn’t show it again', !(await V.evaluate(() => window.__notes)).length);
+
+    await row.locator('select').selectOption('done');
+    await V.waitForSelector('.meme[data-meme="done"]', { timeout: 8000 }).catch(() => {});
+    ok('Marking a task done shows the "Success" meme', (await V.locator('.meme[data-meme="done"] img[src="/task-done.jpg"]').count()) === 1, 'meme shown: ' + ((await V.locator('.meme').getAttribute('data-meme').catch(() => null)) || 'none'));
+    await V.click('.meme .x');
+    ok('Meme closes with ×', !(await V.locator('.meme').count()));
+  }
+
+  // Late memes: 20 min late → Kermit; 40 min → running. Once a day each; not when excused.
+  const V2 = await login('vritee@example.com'); await closeGuide(V2);
+  const setLate = (mins, ex = false) => q("update day_logs set late_status='late', late_mins=$2, late_excused=$3 where person_id=$1 and date=$4", [vid, mins, ex, istToday]);
+  const clearMemes = () => V2.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('meme:')).forEach((k) => localStorage.removeItem(k)));
+  await setLate(20); await clearMemes(); await go(V2, '/home');
+  await V2.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
+  ok('15–30 min late shows the Kermit meme', (await V2.locator('.meme[data-meme="late15"]').count()) === 1 && /20 min late/.test(await V2.textContent('.meme')));
+  await go(V2, '/home'); await V2.waitForTimeout(800);
+  ok('…only once a day', !(await V2.locator('.meme').count()));
+  await setLate(40); await clearMemes(); await go(V2, '/home');
+  await V2.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
+  ok('More than 30 min late shows the running meme', (await V2.locator('.meme[data-meme="late30"] img[src="/late-30.jpg"]').count()) === 1);
+  await setLate(10); await clearMemes(); await go(V2, '/home'); await V2.waitForTimeout(800);
+  ok('Under 15 min late: no meme', !(await V2.locator('.meme').count()));
+  await setLate(40, true); await clearMemes(); await go(V2, '/home'); await V2.waitForTimeout(800);
+  ok('Excused late: no meme', !(await V2.locator('.meme').count()));
+  await q("update day_logs set late_status='exempt', late_mins=45, late_excused=false where person_id=$1 and date=$2", [vid, istToday]);
+  await clearMemes(); await go(V2, '/home'); await V2.waitForTimeout(800);
+  ok('Work-from-home (exempt): no meme', !(await V2.locator('.meme').count()));
+
+  // Clocking out early (before the summary time) → SpongeBob.
+  const s0 = (await one("select value from app_config where key='settings'")).value;
+  await q("update app_config set value=$1 where key='settings'", [{ ...s0, eodBy: '23:59' }]);
+  await clearMemes(); await go(V2, '/home');
+  await V2.click('.topbar button:has-text("Clock out")');
+  await V2.fill('.sheet textarea', 'Ran the weekly sync with Axis and sent the pipeline numbers to the team.');
+  await V2.click('.sheet button.btn.primary');
+  await V2.waitForSelector('.meme', { timeout: 6000 }).catch(() => {});
+  ok('Clocking out early shows "Ight imma head out"', (await V2.locator('.meme[data-meme="early"] img[src="/early-out.jpg"]').count()) === 1);
+  // Clocking out more than 2 hours after the summary time → "Go home".
+  if (nowM > 125) {
+    await q("update app_config set value=$1 where key='settings'", [{ ...s0, eodBy: '00:00' }]);
+    await q('update day_logs set check_out_at=null where person_id=$1 and date=$2', [vid, istToday]);
+    await clearMemes(); await go(V2, '/home');
+    await V2.click('.topbar button:has-text("Clock out")');
+    await V2.fill('.sheet textarea', 'Ran the weekly sync with Axis and sent the pipeline numbers to the team.');
+    await V2.click('.sheet button.btn.primary');
+    await V2.waitForSelector('.meme', { timeout: 6000 }).catch(() => {});
+    ok('Clocking out late shows "Go home"', (await V2.locator('.meme[data-meme="lateOut"] img[src="/late-out.jpg"]').count()) === 1);
+  }
+  await q("update app_config set value=$1 where key='settings'", [s0]);
+
+  // Just inside the grace period → "Right on schedule".
+  const [sh, sm] = s0.officeStart.split(':').map(Number);
+  const inAt = `${istToday}T${String(sh).padStart(2, '0')}:${String(sm + 1).padStart(2, '0')}:00+05:30`;
+  await q("update day_logs set check_in_at=$3, late_status='none', late_mins=0, late_excused=false where person_id=$1 and date=$2", [vid, istToday, inAt]);
+  await clearMemes(); await go(V2, '/home');
+  await V2.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
+  ok('Clocking in inside the grace period shows "Right on schedule"', (await V2.locator('.meme[data-meme="ontime"] img[src="/on-time.jpg"]').count()) === 1);
+
+  // Flagging a blocker → "This is fine".
+  await q('update day_logs set blocker=null, check_out_at=null where person_id=$1 and date=$2', [vid, istToday]);
+  await go(V2, '/home');
+  await V2.click('button:has-text("Stuck on something?")'); await V2.fill('.sheet textarea', 'Waiting on the Axis contract from legal'); await V2.click('.sheet button:has-text("Flag it")');
+  await V2.waitForSelector('.meme[data-meme="blocker"]', { timeout: 6000 }).catch(() => {});
+  ok('Flagging a blocker shows "This is fine"', (await V2.locator('.meme[data-meme="blocker"] img[src="/blocker.jpg"]').count()) === 1);
+
+  // HR switch: Fun memes off → nothing shows.
+  await go(H2, '/hr/settings');
+  ok('Settings has a "Fun memes" switch, on by default', await H2.locator('input[name="memes"]').isChecked());
+  await H2.locator('input[name="memes"]').uncheck();
+  await H2.click('button:has-text("Save rules")'); await toast(H2);
+  ok('HR turns memes off', (await one("select value->>'memes' m from app_config where key='settings'")).m === 'false');
+  await setLate(40); await clearMemes(); await go(V2, '/home'); await V2.waitForTimeout(1000);
+  ok('With memes off, a late clock-in shows nothing', !(await V2.locator('.meme').count()));
+  await V2.click('button:has-text("Resolved")').catch(() => {});
+  await q('update day_logs set blocker=null where person_id=$1 and date=$2', [vid, istToday]); await go(V2, '/home');
+  await V2.click('button:has-text("Stuck on something?")'); await V2.fill('.sheet textarea', 'Still waiting on legal'); await V2.click('.sheet button:has-text("Flag it")');
+  await toast(V2); await V2.waitForTimeout(600);
+  ok('…and neither does flagging a blocker', !(await V2.locator('.meme').count()));
+  await q("update app_config set value=$1 where key='settings'", [{ ...(await one("select value from app_config where key='settings'")).value, memes: true }]);
 });
 
 sec('13. Phone layout (390px) and timings');
