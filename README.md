@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-268%2F268%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-305%2F305%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -509,7 +509,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **268 checks across 18 sections**: bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **305 checks across 19 sections**: meetings and multi-day tasks (time, link, note, From–To dates, validation, cron and in-tab reminders sent once), memes (each trigger, once a day, WFH/excused exempt, HR switch), bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.

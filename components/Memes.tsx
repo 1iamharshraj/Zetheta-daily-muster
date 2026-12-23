@@ -14,23 +14,29 @@ const MEMES = {
   back: { src: '/back.jpg', alt: 'Kid: wait a minute, who are you?' },
 } as const;
 export type MemeKind = keyof typeof MEMES;
-const EV = 'muster-meme';
+type Pending = { kind: MemeKind; text: string; once?: string };
+type W = { __memeShow?: (m: Pending) => void; __memeQ?: Pending[] };
 
-/** Show a meme from anywhere on the page. `once` = at most once per key (e.g. per day). */
+/** Show a meme from anywhere on the page. `once` = at most once per key (e.g. per day).
+ *  If the card isn't mounted yet it waits in a queue; if memes are off (no card) nothing shows. */
 export function showMeme(kind: MemeKind, text: string, once?: string) {
-  if (typeof window === 'undefined' || !(window as { __memes?: boolean }).__memes) return; // no host: memes are off
-  if (once) { if (localStorage.getItem('meme:' + once)) return; localStorage.setItem('meme:' + once, '1'); }
-  window.dispatchEvent(new CustomEvent(EV, { detail: { kind, text } }));
+  if (typeof window === 'undefined') return;
+  const w = window as W, m = { kind, text, once };
+  if (w.__memeShow) w.__memeShow(m);
+  else (w.__memeQ ||= []).push(m);
 }
 
 export function MemeHost() {
   const [m, setM] = useState<{ kind: MemeKind; text: string; n: number } | null>(null);
   useEffect(() => {
-    const on = (e: Event) => setM({ ...(e as CustomEvent).detail, n: Date.now() });
-    const w = window as { __memes?: boolean };
-    w.__memes = true;
-    window.addEventListener(EV, on);
-    return () => { w.__memes = false; window.removeEventListener(EV, on); };
+    const w = window as W;
+    const show = (x: Pending) => {
+      if (x.once) { if (localStorage.getItem('meme:' + x.once)) return; localStorage.setItem('meme:' + x.once, '1'); }
+      setM({ kind: x.kind, text: x.text, n: Date.now() });
+    };
+    w.__memeShow = show;
+    (w.__memeQ || []).splice(0).forEach(show);
+    return () => { if (w.__memeShow === show) delete w.__memeShow; };
   }, []);
   useEffect(() => {
     if (!m) return;
@@ -58,13 +64,12 @@ export function useClockInMeme(on: boolean, date: string, start: string, graceMi
   const close = !!r && r.lateStatus === 'none' && inM > st && inM <= st + graceMin;
   useEffect(() => {
     if (!on) return;
-    const t = setTimeout(() => {
+    {
       if (r && awayDays >= 7) showMeme('back', `First clock-in in ${awayDays} days. Welcome back!`, 'in:' + date);
       else if (late) showMeme(mins > 30 ? 'late30' : 'late15', mins > 30 ? `Clocked in ${mins} min late. Half the morning’s gone!` : `Clocked in ${mins} min late. We noticed.`, 'in:' + date);
       else if (close) showMeme('ontime', 'Whew! In with minutes to spare.', 'in:' + date);
-    }, 50); // let the host mount first
-    return () => clearTimeout(t);
-  }, [on, late, close, mins, date, awayDays, r]);
+    }
+  }, [on, late, close, mins, date, awayDays, !!r]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
