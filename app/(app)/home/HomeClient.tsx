@@ -19,6 +19,8 @@ import type { Mode, Task, TaskStatus } from '@/lib/db/schema';
 type D = {
   first: string; empNo: string; role: string; type: 'hybrid' | 'remote' | 'part'; metrics: string[];
   s: Settings; today: string; serverNow: number; nowMins: number; tag: string;
+  /** Days since the previous clock-in (0 if none). */
+  awayDays: number;
   /** Set on weekly offs and holidays: what today is, and the next working day. */
   off: { what: string; next: string } | null;
   rec: null | {
@@ -72,7 +74,7 @@ export function HomeClient({ d }: { d: D }) {
   const { run, pending, toast } = useAction();
   const router = useRouter();
   const fun = s.memes !== false;
-  useClockInMeme(fun, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null);
+  useClockInMeme(fun, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null, d.awayDays);
   const modes: Mode[] = d.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
   const [mode, setMode] = useState<Mode>(rec?.intent && modes.includes(rec.intent) ? rec.intent : modes[0]);
   const [note, setNote] = useState(rec?.meetingNote || '');

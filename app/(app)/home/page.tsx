@@ -22,6 +22,9 @@ export default async function HomePage() {
   ]);
   const days = daysMap.get(me.id)!;
   const rec = days[today] || null;
+  // Days since the last clock-in before today (none in range = first time, or long ago: no "back" meme).
+  const lastIn = Object.values(days).filter((x) => x.date < today && x.checkInAt).map((x) => x.date).sort().pop();
+  const awayDays = lastIn ? Math.round((Date.parse(today) - Date.parse(lastIn)) / 864e5) : 0;
   const ms = monthSummary(s, p, days, monthOf(today), today);
   const yr = yearSummary(s, p, days, today, +(hr?.job?.openingEL || 0));
   const wk = weekSummary(s, p, days, mon, today);
@@ -48,7 +51,7 @@ export default async function HomePage() {
     <HomeClient
       d={{
         first: shortName(me.fullName), empNo: me.empNo, role: me.role, type: me.type, metrics: me.metrics,
-        s, today, serverNow: now.getTime(), nowMins: minsOf(now), tag, off,
+        s, today, serverNow: now.getTime(), nowMins: minsOf(now), tag, off, awayDays,
         rec: rec ? {
           mode: rec.mode ?? null, intent: rec.intent ?? null, checkInAt: rec.checkInAt ?? null, checkOutAt: rec.checkOutAt ?? null,
           meetingNote: rec.meetingNote ?? null, plan: rec.plan || [], eod: rec.eod ?? null,

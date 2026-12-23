@@ -8,6 +8,8 @@ import type { Task } from './db/schema';
 export const carryTask = (x: Task): Task => ({
   id: Math.random().toString(36).slice(2, 9), text: x.text, status: x.status, carried: true,
   ...(x.assignedBy ? { assignedBy: x.assignedBy, assignedByName: x.assignedByName, assignedAt: x.assignedAt } : {}),
+  // Keep a multi-day task's end date, link and note. Times and meetings belong to their own day, so they don't carry.
+  ...(x.until ? { until: x.until } : {}), ...(x.link ? { link: x.link } : {}), ...(x.note ? { note: x.note } : {}),
   ...(x.requestId ? { requestId: x.requestId, requestedByName: x.requestedByName } : {}),
 });
 

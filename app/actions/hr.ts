@@ -1,6 +1,6 @@
 'use server';
 import { refresh } from 'next/cache';
-import { cleanExtra, slotLabel, type TaskExtra } from '@/lib/tasks';
+import { cleanExtra, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
 import { defaultKind, findType } from '@/lib/leave';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
@@ -22,7 +22,7 @@ export async function assignTask(personIds: number[], date: string, text: string
   const me = await actionHr();
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Describe the task first.' };
-  const { extra, error } = cleanExtra(extraIn);
+  const { extra, error } = cleanExtra(extraIn, date);
   if (error) return { error };
   const today = keyOfNow(await dbNow());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || date > addD(today, 90)) return { error: 'Pick today or a day in the next 3 months.' };
@@ -35,7 +35,7 @@ export async function assignTask(personIds: number[], date: string, text: string
     const day = await getDay(p.id, date);
     const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, ...extra }];
     await upsertDay(p.id, date, { plan });
-    await notifyPerson(p.id, `${extra!.meeting ? 'New meeting' : 'New task'} from ${shortName(me.fullName)}`, `${text} · ${date === today ? 'today' : fmtShort(date)}${extra!.from ? ', ' + slotLabel(extra!) : ''}`, '/home#sec-tasks');
+    await notifyPerson(p.id, `${extra!.meeting ? 'New meeting' : 'New task'} from ${shortName(me.fullName)}`, `${text} · ${date === today ? 'today' : fmtShort(date)}${extra!.from ? ', ' + slotLabel(extra!) : ''}${extra!.until ? ' ' + untilLabel(extra!) : ''}`, '/home#sec-tasks');
   }
   await audit(me.id, 'task.assign', ppl.length === 1 ? ppl[0].id : null, { to: ppl.map((p) => p.id), date, text, ...extra });
   refresh();

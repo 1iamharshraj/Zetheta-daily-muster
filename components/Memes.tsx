@@ -11,6 +11,7 @@ const MEMES = {
   lateOut: { src: '/late-out.jpg', alt: 'You’re still here? It’s over! Go home! Go!' },
   blocker: { src: '/blocker.jpg', alt: 'This is fine: a dog sipping coffee in a room on fire' },
   ontime: { src: '/on-time.jpg', alt: 'White Rabbit: whew, right on schedule!' },
+  back: { src: '/back.jpg', alt: 'Kid: wait a minute, who are you?' },
 } as const;
 export type MemeKind = keyof typeof MEMES;
 const EV = 'muster-meme';
@@ -47,10 +48,10 @@ export function MemeHost() {
   );
 }
 
-/** After clocking in: 15–30 min late gets one meme, more than 30 another; just inside the grace period, "right on schedule".
+/** After clocking in: back after 7+ days away gets "who are you?"; 15–30 min late gets one meme, more than 30 another; just inside the grace period, "right on schedule".
  *  Once a day; nothing on exempt (WFH) or excused days. `on` = memes switched on in Settings. */
 export function useClockInMeme(on: boolean, date: string, start: string, graceMin: number,
-  r: { checkInAt: string | null; lateStatus: string | null; lateMins: number | null; lateExcused: boolean } | null) {
+  r: { checkInAt: string | null; lateStatus: string | null; lateMins: number | null; lateExcused: boolean } | null, awayDays = 0) {
   const mins = r?.lateMins || 0;
   const late = !!r && (r.lateStatus === 'late' || r.lateStatus === 'severe') && !r.lateExcused && mins >= 15;
   const inM = r?.checkInAt ? istMin(r.checkInAt) : -1, st = hm(start);
@@ -58,11 +59,12 @@ export function useClockInMeme(on: boolean, date: string, start: string, graceMi
   useEffect(() => {
     if (!on) return;
     const t = setTimeout(() => {
-      if (late) showMeme(mins > 30 ? 'late30' : 'late15', mins > 30 ? `Clocked in ${mins} min late. Half the morning’s gone!` : `Clocked in ${mins} min late. We noticed.`, 'in:' + date);
+      if (r && awayDays >= 7) showMeme('back', `First clock-in in ${awayDays} days. Welcome back!`, 'in:' + date);
+      else if (late) showMeme(mins > 30 ? 'late30' : 'late15', mins > 30 ? `Clocked in ${mins} min late. Half the morning’s gone!` : `Clocked in ${mins} min late. We noticed.`, 'in:' + date);
       else if (close) showMeme('ontime', 'Whew! In with minutes to spare.', 'in:' + date);
     }, 50); // let the host mount first
     return () => clearTimeout(t);
-  }, [on, late, close, mins, date]);
+  }, [on, late, close, mins, date, awayDays, r]);
 }
 
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };

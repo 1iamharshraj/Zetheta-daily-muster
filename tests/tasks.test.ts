@@ -32,4 +32,11 @@ describe('assigned task details', () => {
     expect(reminderText({ text: 'Deck', from: '09:00', remind: 0 }).title).toBe('Starting now: Deck');
     expect(reminderText({ text: 'Deck', from: '09:00', remind: 60 }).title).toBe('Starting in 1 hour: Deck');
   });
+  it('date range: end on/after start, max 3 months, not with a time', () => {
+    expect(cleanExtra({ until: '2026-12-26' }, '2026-12-23').extra).toEqual({ until: '2026-12-26' });
+    expect(cleanExtra({ until: '2026-12-23' }, '2026-12-23').extra).toEqual({});
+    expect(cleanExtra({ until: '2026-12-20' }, '2026-12-23').error).toMatch(/on or after/);
+    expect(cleanExtra({ until: '2027-06-01' }, '2026-12-23').error).toMatch(/3 months/);
+    expect(cleanExtra({ until: '2026-12-26', from: '10:00' }, '2026-12-23').error).toMatch(/one day/);
+  });
 });

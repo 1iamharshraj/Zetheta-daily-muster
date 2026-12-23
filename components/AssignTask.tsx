@@ -5,7 +5,7 @@ import { assignTask, withdrawTask } from '@/app/actions/hr';
 import { TSTAT } from '@/lib/constants';
 import { addD, fmtShort } from '@/lib/time';
 import type { TaskStatus } from '@/lib/db/schema';
-import { DEFAULT_REMIND, REMIND_OPTS, slotLabel, type TaskExtra } from '@/lib/tasks';
+import { DEFAULT_REMIND, REMIND_OPTS, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
 import { TaskExtras } from './TaskExtras';
 
 /** HR/superadmin: assign a task to one person (fixed) or pick several. */
@@ -14,19 +14,21 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
   const [date, setDate] = useState(today);
   const [sel, setSel] = useState<number[]>(fixed ? [fixed.id] : []);
   const [more, setMore] = useState(false);
+  const [until, setUntil] = useState('');
   const blank: TaskExtra = { from: '', to: '', meeting: false, link: '', note: '', remind: DEFAULT_REMIND };
   const [x, setX] = useState<TaskExtra>(blank);
   const setK = <K extends keyof TaskExtra>(k: K, v: TaskExtra[K]) => setX((o) => ({ ...o, [k]: v }));
   const { run, pending } = useAction();
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const submit = () => run(() => assignTask(sel, date, text, more ? x : undefined), () => { setText(''); setX(blank); setMore(false); if (!fixed) setSel([]); });
+  const submit = () => run(() => assignTask(sel, date, text, { ...(more ? x : {}), until }), () => { setText(''); setX(blank); setMore(false); setUntil(''); if (!fixed) setSel([]); });
   return (
     <section className="card" id="assign">
       <div className="sec-h"><h3>Assign a task or meeting{fixed ? ` to ${fixed.name}` : ''}</h3><span className="count">shows on their task list</span></div>
       <div className="form">
         <label className="wide">Task<input type="text" maxLength={200} value={text} placeholder="e.g. Send the MoU draft to Axis Capital"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} /></label>
-        <label>For<input type="date" min={today} max={addD(today, 90)} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>From<input type="date" name="t-date" min={today} max={addD(today, 90)} value={date} onChange={(e) => { setDate(e.target.value); if (until && until < e.target.value) setUntil(''); }} /></label>
+        <label>To (optional)<input type="date" name="t-until" min={date} max={addD(date, 90)} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
       </div>
       {more ? (
         <div className="form assign-more">
@@ -46,7 +48,7 @@ export function AssignTask({ people, today, fixed }: { people: { id: number; nam
         </div>
       )}
       <div className="row end gap">
-        <span className="note">{date === today ? 'For today' : `For ${fmtShort(date)}`}{more && x.from ? `, ${slotLabel(x)}` : ''}. They’re notified{more && x.from && x.remind! >= 0 ? ' now and again before it starts' : ''}; they update its status but can’t delete it. Assign tomorrow’s work by the evening so it’s waiting when they clock in.</span>
+        <span className="note">{until && until !== date ? `From ${date === today ? 'today' : fmtShort(date)} ${untilLabel({ until })}; it stays on their list until done` : date === today ? 'For today' : `For ${fmtShort(date)}`}{more && x.from ? `, ${slotLabel(x)}` : ''}. They’re notified{more && x.from && x.remind! >= 0 ? ' now and again before it starts' : ''}; they update its status but can’t delete it. Assign tomorrow’s work by the evening so it’s waiting when they clock in.</span>
         <button className="btn primary" disabled={pending || !text.trim() || !sel.length} onClick={submit}>Assign{sel.length > 1 ? ` to ${sel.length}` : ''}</button>
       </div>
     </section>
@@ -68,9 +70,9 @@ export function AssignedList({ rows, today, title = 'Assigned tasks', showName =
       {shown.length ? (
         <ul className="mini">{shown.map((r) => (
           <li key={r.personId + r.date + r.id}>
-            <span>{showName && <b>{r.name} · </b>}{r.text} <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)}{r.from ? ' ' + slotLabel(r) : ''} · from {r.by}</span>
+            <span>{showName && <b>{r.name} · </b>}{r.text} <span className="muted">· {r.date === today ? 'today' : fmtShort(r.date)}{r.from ? ' ' + slotLabel(r) : ''}{r.until ? ' ' + untilLabel(r) : ''} · from {r.by}</span>
               <TaskExtras x={r} compact />
-              {r.date < today && r.status !== 'done' && <> <Chip c="warn">overdue</Chip></>}</span>
+              {(r.until || r.date) < today && r.status !== 'done' && <> <Chip c="warn">overdue</Chip></>}</span>
             <span className="row gap"><Chip c={TSTAT[r.status].c}>{TSTAT[r.status].l}</Chip>
               {r.status !== 'done' && <button className="link" disabled={pending} onClick={() => run(() => withdrawTask(r.personId, r.date, r.id))}>Withdraw</button>}</span>
           </li>

@@ -50,7 +50,7 @@ export type Task = {
   /** Set when the task came from a teammate's request that this person accepted. */
   requestId?: number; requestedByName?: string;
   /** Optional details HR adds when assigning: time slot, meeting link, note, reminder (lib/tasks.ts). */
-  from?: string; to?: string; meeting?: boolean; link?: string; note?: string; remind?: number;
+  from?: string; to?: string; meeting?: boolean; link?: string; note?: string; remind?: number; until?: string;
 };
 export type Mode = 'office' | 'wfh' | 'remote' | 'meeting';
 export type LateStatus = 'none' | 'late' | 'severe' | 'exempt';

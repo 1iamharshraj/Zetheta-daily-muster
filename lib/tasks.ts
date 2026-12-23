@@ -1,5 +1,5 @@
 /** Extra details on an assigned task: time slot, meeting link, note, reminder. Shared by client and server. */
-import { hm2m, m2label } from './time';
+import { addD, fmtShort, hm2m, m2label } from './time';
 
 export type TaskExtra = {
   /** 'HH:MM' (IST). Optional; `to` needs `from`. */
@@ -11,6 +11,8 @@ export type TaskExtra = {
   note?: string;
   /** Minutes before `from` to send a reminder; -1 = none. Only used when `from` is set. */
   remind?: number;
+  /** Last day (YYYY-MM-DD) for a task that runs over several days. It stays on the list (carried over) until done. */
+  until?: string;
 };
 
 export const REMIND_OPTS: { v: number; l: string }[] = [
@@ -32,8 +34,14 @@ export function safeLink(v: string) {
 }
 
 /** Validate what the assign form sent. */
-export function cleanExtra(x: Partial<TaskExtra> | undefined): { extra?: TaskExtra; error?: string } {
+export function cleanExtra(x: Partial<TaskExtra> | undefined, date?: string): { extra?: TaskExtra; error?: string } {
   const e: TaskExtra = {};
+  const until = String(x?.until || '').trim();
+  if (until && until !== date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || (date && until < date)) return { error: 'The end date should be on or after the start date.' };
+    if (date && until > addD(date, 90)) return { error: 'The end date can be up to 3 months after the start.' };
+    e.until = until;
+  }
   const from = String(x?.from || '').trim(), to = String(x?.to || '').trim();
   if (from && !HM.test(from)) return { error: 'Start time doesn’t look right.' };
   if (to && !HM.test(to)) return { error: 'End time doesn’t look right.' };
@@ -52,8 +60,12 @@ export function cleanExtra(x: Partial<TaskExtra> | undefined): { extra?: TaskExt
     e.remind = REMIND_OPTS.some((o) => o.v === r) ? r : DEFAULT_REMIND;
   }
   if (e.meeting && !from) return { error: 'A meeting needs a start time.' };
+  if (e.until && from) return { error: 'Times and meetings are for one day. Remove the end date or the time.' };
   return { extra: e };
 }
+
+/** "until Fri, 26 Dec", or "". */
+export const untilLabel = (x: TaskExtra) => (x.until ? 'until ' + fmtShort(x.until) : '');
 
 /** "11:00 AM – 11:30 AM", or "" when no time is set. */
 export const slotLabel = (x: TaskExtra) => (x.from ? m2label(hm2m(x.from)) + (x.to ? ' – ' + m2label(hm2m(x.to)) : '') : '');

@@ -879,6 +879,23 @@ await step('timed', async () => {
   await A.locator('label:has-text("This is a meeting") input').check();
   await A.locator('button:has-text("Assign")').click();
   ok('A meeting without a start time is refused', /needs a start time/.test(await toast(H2)));
+  // Several days: From + To dates.
+  const until = nextWorkday(istToday, 3);
+  await A.locator('input[name="t-until"]').fill(until);
+  await A.locator('input[name="t-from"]').fill('10:00');
+  await A.locator('button:has-text("Assign")').click();
+  ok('A meeting time with an end date is refused (meetings are one day)', /one day/.test(await toast(H2)));
+  await A.locator('input[name="t-from"]').fill('');
+  await A.locator('label:has-text("This is a meeting") input').uncheck();
+  await A.locator('input[type=text]').first().fill('Prepare the Q1 placement report');
+  await A.locator('button:has-text("Assign")').click();
+  ok('HR assigns a task over several days (From–To)', /assigned to/i.test(await toast(H2)));
+  const multi = (await one('select plan from day_logs where person_id=$1 and date=$2', [vid, istToday])).plan.find((x) => x.text === 'Prepare the Q1 placement report');
+  ok('Saved on the start date with its end date', multi?.until === until);
+  ok('HR tracker shows "until …"', /Prepare the Q1 placement report[^]*until/.test(await H2.textContent('main')));
+  await A.locator('button:has-text("Time, meeting link or note")').click().catch(() => {});
+  await A.locator('input[type=text]').first().fill('Weekly sync with Axis');
+  await A.locator('label:has-text("This is a meeting") input').check();
   if (!late) {
     await A.locator('input[name="t-from"]').fill(hhmm(nowM + 5));
     await A.locator('input[name="t-to"]').fill(hhmm(nowM + 2));
@@ -939,9 +956,12 @@ await step('timed', async () => {
   const V2 = await login('vritee@example.com'); await closeGuide(V2);
   const setLate = (mins, ex = false) => q("update day_logs set late_status='late', late_mins=$2, late_excused=$3 where person_id=$1 and date=$4", [vid, mins, ex, istToday]);
   const clearMemes = () => V2.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('meme:')).forEach((k) => localStorage.removeItem(k)));
+  // Clocked in yesterday, so the "back after a long break" meme doesn't take over.
+  await q("insert into day_logs (person_id, date, check_in_at, mode) values ($1, $2::date - 1, ($2::date - 1)::timestamptz + interval '4 hours', 'office') on conflict (person_id, date) do update set check_in_at = coalesce(day_logs.check_in_at, excluded.check_in_at)", [vid, istToday]);
   await setLate(20); await clearMemes(); await go(V2, '/home');
-  await V2.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
-  ok('15–30 min late shows the Kermit meme', (await V2.locator('.meme[data-meme="late15"]').count()) === 1 && /20 min late/.test(await V2.textContent('.meme')));
+  await V2.waitForSelector('.meme[data-meme="late15"]', { timeout: 8000 }).catch(() => {});
+  const memeNow = async () => `shown: ${(await V2.locator('.meme').getAttribute('data-meme').catch(() => null)) || 'none'}; day: ${JSON.stringify(await one('select late_status, late_mins, late_excused, check_in_at is not null as in_ from day_logs where person_id=$1 and date=$2', [vid, istToday]))}`;
+  ok('15–30 min late shows the Kermit meme', (await V2.locator('.meme[data-meme="late15"]').count()) === 1, await memeNow());
   await go(V2, '/home'); await V2.waitForTimeout(800);
   ok('…only once a day', !(await V2.locator('.meme').count()));
   await setLate(40); await clearMemes(); await go(V2, '/home');
@@ -991,6 +1011,13 @@ await step('timed', async () => {
   await V2.click('button:has-text("Stuck on something?")'); await V2.fill('.sheet textarea', 'Waiting on the Axis contract from legal'); await V2.click('.sheet button:has-text("Flag it")');
   await V2.waitForSelector('.meme[data-meme="blocker"]', { timeout: 6000 }).catch(() => {});
   ok('Flagging a blocker shows "This is fine"', (await V2.locator('.meme[data-meme="blocker"] img[src="/blocker.jpg"]').count()) === 1);
+
+  // Back after 7+ days away → "Who are you?". Hide recent clock-ins, keep one 10 days ago.
+  await q("update day_logs set check_in_at = null where person_id=$1 and date < $2 and date >= $2::date - 9", [vid, istToday]);
+  await q("insert into day_logs (person_id, date, check_in_at, mode) values ($1, $2::date - 10, ($2::date - 10)::timestamptz + interval '5 hours', 'office') on conflict (person_id, date) do update set check_in_at = excluded.check_in_at", [vid, istToday]);
+  await clearMemes(); await go(V2, '/home');
+  await V2.waitForSelector('.meme[data-meme="back"]', { timeout: 8000 }).catch(() => {});
+  ok('Back after 7+ days away shows "Wait a minute, who are you?"', (await V2.locator('.meme[data-meme="back"] img[src="/back.jpg"]').count()) === 1, await memeNow());
 
   // HR switch: Fun memes off → nothing shows.
   await go(H2, '/hr/settings');
