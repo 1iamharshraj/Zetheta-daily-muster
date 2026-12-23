@@ -1,6 +1,6 @@
 import { requireHr } from '@/lib/auth';
 import { dbNow, getSettings, loadDays, team, getPeople } from '@/lib/data';
-import { dayInfo, isWorkday, liveLeave } from '@/lib/rules';
+import { dayInfo, gameSet, isWorkday, liveLeave } from '@/lib/rules';
 import { addD, keyOf, minsOf, hm2m, fmtShort, tLabel } from '@/lib/time';
 import { MODES } from '@/lib/constants';
 import { shortName } from '@/lib/names';
@@ -45,6 +45,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     rows.push({
       id: p.id, name, empNo: p.empNo, role: p.role, photo: p.photo, chip, tasks: i.tasks, blocked, f,
       canSpot: hr && d === today && ci && rec!.mode === 'office' && !rec!.spot,
+      // HR can clock someone in (not on full leave, working day) or out, today only.
+      clock: !hr || d !== today ? null : ci ? (rec!.checkOutAt ? null : 'out') : !full && (isWorkday(s, d) || gameSet(s).has(d)) ? 'in' : null,
+      type: p.type,
     });
     if (!hr) continue;
     const push = (txt: string, c: string) => attn.push({ id: p.id, name, txt, c });

@@ -4,6 +4,14 @@ import './extra.css';
 import { cookies } from 'next/headers';
 import { ToastProvider } from '@/components/ui';
 import { THEME_COOKIE } from '@/lib/theme';
+import { Snow } from '@/components/Celebrate';
+import { getSettings, today as getToday } from '@/lib/data';
+import { activeFestival } from '@/lib/festival';
+
+/** The festival look HR switched on (Settings → Festival look). Never blocks the page if the database is slow or down. */
+async function festival() {
+  try { const [s, k] = await Promise.all([getSettings(), getToday()]); return activeFestival(s.festival, k)?.id ?? null; } catch { return null; }
+}
 
 export const metadata: Metadata = {
   title: 'Zetheta Daily Muster',
@@ -14,9 +22,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#175F7F' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const theme = (await cookies()).get(THEME_COOKIE)?.value;
+  const [jar, fest] = await Promise.all([cookies(), festival()]);
+  const theme = jar.get(THEME_COOKIE)?.value;
   return (
-    <html lang="en" data-theme={theme === 'light' || theme === 'dark' ? theme : undefined} suppressHydrationWarning>
+    <html lang="en" data-theme={theme === 'light' || theme === 'dark' ? theme : undefined} data-fest={fest || undefined} suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -25,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <div className="bgfx" aria-hidden="true"><i /><i /><i /></div>
+        {fest === 'christmas' && <Snow />}
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

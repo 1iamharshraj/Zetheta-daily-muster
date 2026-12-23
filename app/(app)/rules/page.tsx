@@ -24,7 +24,7 @@ export default async function RulesPage() {
             <li>{s.weeklyHours} hours a week (never more than {s.weeklyMaxHours}). Time beyond {s.dailyMaxHours} hours in a day is recorded as overtime, which needs your consent and is paid at twice the normal rate.</li>
             <li>Hybrid team members spend at least <b>{s.officeDaysPerWeek} days a week in the office</b>; meetings, demos, events and Gamesdays count as office days. The remote team checks in as Remote.</li>
             <li>At a college, employer demo or event? Check in as <b>Meeting / Event</b> and say where. No late mark applies, but the senior sees where you were.</li>
-            <li>Clock-in is open on working days only. Weekly offs and holidays are set by HR; no late marks on Gamesday.</li>
+            <li>Clock-in is open on working days only. Weekly offs and <Link className="link" href="/holidays">holidays</Link> are set by HR; no late marks on Gamesday.</li>
           </ul></div>
           <div><h3>2. The daily routine (under 2 minutes)</h3><ol>
             <li>Clock in when you start: Office, Work from home, Remote or Meeting / Event.</li>

@@ -6,12 +6,13 @@ import { METRICS, WORKTYPE } from '@/lib/constants';
 import type { Settings } from '@/lib/settings';
 import { LWP, type LeaveType } from '@/lib/leave';
 import type { WorkType } from '@/lib/db/schema';
+import { FESTIVAL_OPTS } from '@/lib/festival';
 
 const mask = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 8); let o = d.slice(0, 2); if (d.length > 2) o += '-' + d.slice(2, 4); if (d.length > 4) o += '-' + d.slice(4); return o; };
 
 export function RulesForm({ s, channels }: { s: Settings; channels: { email: boolean; push: boolean } }) {
   const [v, setV] = useState({
-    ...s, holidays: s.holidays.join('\n'), gamesdays: s.gamesdays.join('\n'),
+    ...s, gamesdays: s.gamesdays.join('\n'),
     remindEmail: s.reminders?.email !== false, remindPush: s.reminders?.push !== false,
   });
   const set = (k: string, x: unknown) => setV((o) => ({ ...o, [k]: x }));
@@ -34,11 +35,14 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
         <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.lateAppliesToRemote} onChange={(e) => set('lateAppliesToRemote', e.target.checked)} />Late marks on Remote days</label>
         <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" checked={v.selfTasks !== false} onChange={(e) => set('selfTasks', e.target.checked)} />Employees can add their own daily tasks (untick if work should only come from HR and accepted requests)</label>
         <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" name="memes" checked={v.memes !== false} onChange={(e) => set('memes', e.target.checked)} />Fun memes (late or just-in-time clock-in, task done, blocker, clocking out early, on time or late). Untick to turn them off for everyone</label>
+        <label className="chk" style={{ color: 'var(--ink)', gridColumn: '1/-1' }}><input type="checkbox" name="birthdays" checked={v.birthdays !== false} onChange={(e) => set('birthdays', e.target.checked)} />Birthdays: a Happy birthday greeting on the day, and the team sees whose birthday it is (day and month only, from the date of birth in the profile)</label>
+        <label>Festival look<select name="festival" value={v.festival || 'auto'} onChange={(e) => set('festival', e.target.value)}>{FESTIVAL_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <p className="note" style={{ gridColumn: 'span 2', alignSelf: 'end' }}>Automatic shows Christmas from 15 Dec to 1 Jan: snow, lights and a festive greeting. More festivals can be added later.</p>
         <div className="wide" style={{ gridColumn: '1/-1' }}><span className="note">Working days</span>
           <div className="row gap wrap" style={{ marginTop: 4 }}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
             <label key={d} className="chk"><input type="checkbox" checked={v.workdays.includes(i)} onChange={(e) => set('workdays', e.target.checked ? [...v.workdays, i] : v.workdays.filter((x) => x !== i))} />{d}</label>
           ))}</div></div>
-        <label className="wide" style={{ gridColumn: '1/-1' }}>Holidays (one per line: dd-mm-yyyy name)<textarea rows={4} placeholder="25-12-2026 Christmas" value={v.holidays} onChange={(e) => set('holidays', e.target.value)} /></label>
+        <p className="note wide" style={{ gridColumn: '1/-1' }}>Holidays: {s.holidays.length ? `${s.holidays.length} set` : 'none set yet'}. <a className="link" href="/holidays">Add or change them on the Holidays page →</a></p>
         <label className="wide" style={{ gridColumn: '1/-1' }}>Gamesdays (one per line: dd-mm-yyyy)<textarea rows={2} placeholder="04-12-2026" value={v.gamesdays} onChange={(e) => set('gamesdays', e.target.value)} /></label>
         <div className="wide" style={{ gridColumn: '1/-1' }}><span className="note">Reminders (not checked in by {v.officeStart} + grace, no tasks by {v.planBy}, no summary by {v.eodBy}, Monday targets, Friday review; HR: an hour before {v.eodBy}, who has nothing assigned for the next working day)</span>
           <div className="row gap wrap" style={{ marginTop: 4 }}>

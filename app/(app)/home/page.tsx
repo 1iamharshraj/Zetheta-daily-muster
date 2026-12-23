@@ -1,5 +1,6 @@
 import { requireUser } from '@/lib/auth';
-import { dbNow, getSettings, getHr, loadDays, getWeeks } from '@/lib/data';
+import { dbNow, getSettings, getHr, loadDays, getWeeks, getBirthdays } from '@/lib/data';
+import { activeFestival } from '@/lib/festival';
 import { carryCandidates } from '@/lib/day';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
@@ -15,10 +16,11 @@ export default async function HomePage() {
   const today = keyOf(now);
   const mon = monday(today);
   const p = { id: me.id, type: me.type };
-  const [daysMap, weeks, carry] = await Promise.all([
+  const [daysMap, weeks, carry, bdays] = await Promise.all([
     loadDays([me.id], leaveYearStart(s, today) < addD(mon, -40) ? leaveYearStart(s, today) : addD(mon, -40), [addD(today, 120), leaveYearEnd(s, today)].sort()[1]),
     getWeeks([me.id], mon),
     carryCandidates(me.id, today),
+    s.birthdays !== false ? getBirthdays(today, 30) : Promise.resolve([]),
   ]);
   const days = daysMap.get(me.id)!;
   const rec = days[today] || null;
@@ -35,6 +37,7 @@ export default async function HomePage() {
   (s.holidays || []).forEach((h) => { const k = String(h).slice(0, 10); if (k >= today) coming.push({ k, name: String(h).slice(10).trim() || 'Holiday', sub: 'Holiday' }); });
   (s.gamesdays || []).forEach((h) => { const k = String(h).slice(0, 10); if (k >= today) coming.push({ k, name: 'Gamesday', sub: 'Team event' }); });
   Object.values(days).forEach((d) => { const lv = liveLeave(d.leave); if (lv && d.date > today) coming.push({ k: d.date, name: 'Your leave', sub: (lv.half ? 'Half day' : 'Full day') + (lv.status === 'pending' ? ' · awaiting HR' : '') }); });
+  bdays.filter((b) => b.date > today).forEach((b) => coming.push({ k: b.date, name: b.id === me.id ? 'Your birthday' : `${b.name}’s birthday`, sub: 'Birthday' }));
   coming.sort((a, b) => (a.k < b.k ? -1 : 1));
 
   const tag = [gameSet(s).has(today) ? 'Gamesday' : '', holidaySet(s).has(today) ? 'Holiday' : '', !isWorkday(s, today) && !holidaySet(s).has(today) ? 'Not a working day' : ''].filter(Boolean).join(' · ');
@@ -51,6 +54,8 @@ export default async function HomePage() {
     <HomeClient
       d={{
         first: shortName(me.fullName), empNo: me.empNo, role: me.role, type: me.type, metrics: me.metrics,
+        bday: { mine: bdays.some((b) => b.id === me.id && b.date === today), others: bdays.filter((b) => b.id !== me.id && b.date === today).map((b) => b.name) },
+        fest: activeFestival(s.festival, today),
         s, today, serverNow: now.getTime(), nowMins: minsOf(now), tag, off, awayDays,
         rec: rec ? {
           mode: rec.mode ?? null, intent: rec.intent ?? null, checkInAt: rec.checkInAt ?? null, checkOutAt: rec.checkOutAt ?? null,

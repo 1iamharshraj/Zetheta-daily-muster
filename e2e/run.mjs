@@ -498,7 +498,7 @@ await step('hr-team', async () => {
   const a = await login('khushi@example.com'); await closeGuide(a); await a.click('.modes button:has-text("Office")'); await a.click('.clock button.btn.primary.xl'); await toast(a);
   await go(H, '/team');
   const row = H.locator('.pulse li', { hasText: 'Khushi' });
-  ok('HR sees spot-check buttons on office check-ins', (await row.locator('.spot').count()) === 1);
+  ok('HR sees spot-check buttons on office check-ins', (await row.locator('.spot:has-text("Spot check")').count()) === 1);
   await row.locator('button:has-text("Not in")').click(); ok('Spot check "Not in" recorded', /Spot check/.test(await toast(H)));
   await H.waitForTimeout(800); ok('Spot check turns the day into "Not in office"', /Not in office/.test(await H.locator('.pulse li', { hasText: 'Khushi' }).textContent()));
   ok('HR sees "Needs your attention"', /Needs your attention/.test(await H.textContent('main')));
@@ -639,10 +639,13 @@ await step('hr-settings', async () => {
   await go(H, '/hr/settings');
   const hol = nextWorkday(istToday, 12);
   await H.locator('label', { hasText: 'Grace period' }).locator('input').fill('20');
-  await H.fill('textarea[placeholder="25-12-2026 Christmas"]', `${dmy(hol)} Test Festival\n31-02-2026 Bad`); await H.click('button:has-text("Save rules")');
-  ok('Bad holiday line refused', /not understood/.test(await toast(H)));
-  await H.fill('textarea[placeholder="25-12-2026 Christmas"]', `${dmy(hol)} Test Festival`); await H.click('button:has-text("Save rules")');
+  await H.click('button:has-text("Save rules")');
   ok('Rules saved', /Rules saved/.test(await toast(H)));
+  await go(H, '/holidays?y=' + hol.slice(0, 4)); await H.click('button:has-text("Edit holidays")');
+  await H.click('button:has-text("Add a holiday")');
+  await H.locator('.hol-row').last().locator('input[type=date]').fill(hol); await H.locator('.hol-row').last().locator('input[name="hol-name"]').fill('Test Festival');
+  await H.click('button:has-text("Save holidays")');
+  ok('Holiday added on the Holidays page', /Holidays saved/.test(await toast(H)));
   await go(H, '/rules'); ok('Rules page reflects new grace period (10:20 AM)', /10:20 AM/.test(await H.textContent('.rules')));
   await go(H, '/attendance?m=' + hol.slice(0, 7)); ok('Holiday appears on calendars', /Holiday/.test(await H.locator(`button.cd[title^="${fmtShort(hol)}"]`).textContent()));
   await go(H, '/hr/settings'); await H.locator('label', { hasText: 'Grace period' }).locator('input').fill('15'); await H.click('button:has-text("Save rules")'); await toast(H);
@@ -1035,6 +1038,148 @@ await step('timed', async () => {
   await q("update app_config set value=$1 where key='settings'", [{ ...(await one("select value from app_config where key='settings'")).value, memes: true }]);
 });
 
+sec('12d. Holidays, birthdays, Christmas look, HR clock-in/out and task boards');
+await step('festive', async () => {
+  const H = await login('krish@example.com', { role: 'hr' });
+  const E = await login('puneet@example.com', { pw: 'new-password-1' });
+  const year = istToday.slice(0, 4);
+  const settings = async () => (await one("select value from app_config where key='settings'")).value;
+
+  // Holidays page: everyone can see it, only HR can edit.
+  await go(E, '/holidays');
+  ok('Employees have a Holidays page in the menu', await E.locator('.side a[href="/holidays"]').count() > 0 && /Holidays/.test(await E.textContent('main h2')));
+  ok('…without an edit button', !(await E.locator('button:has-text("Edit holidays")').count()));
+  await go(H, '/hr/settings');
+  ok('Settings links to the Holidays page instead of a text box', await H.locator('a[href="/holidays"]').count() > 0 && !(await H.locator('textarea[placeholder*="Christmas"]').count()));
+  await go(H, '/holidays');
+  await H.click('button:has-text("Edit holidays")');
+  await H.click('button:has-text("National holidays")');
+  ok('National holidays button adds 5 rows', (await H.locator('.hol-row').count()) >= 5);
+  await H.click('button:has-text("Add a holiday")');
+  await H.locator('.hol-row').last().locator('input[type=date]').fill(`${year}-11-11`);
+  await H.click('button:has-text("Save holidays")');
+  ok('A holiday without a name is refused', /needs a name/.test(await toast(H)));
+  await H.locator('.hol-row').last().locator('input[name="hol-name"]').fill('Company day');
+  await H.click('button:has-text("Save holidays")');
+  ok('HR saves the holiday list', /Holidays saved/.test(await toast(H)));
+  const hol = (await settings()).holidays;
+  ok('Saved in settings (Christmas and the extra day)', hol.includes(`${year}-12-25 Christmas`) && hol.includes(`${year}-11-11 Company day`), hol.join(', '));
+  await go(E, '/holidays');
+  ok('Employees see the list', /Christmas/.test(await E.textContent('main')) && /Republic Day/.test(await E.textContent('main')));
+  // Saving the rules form must not wipe the holidays.
+  await go(H, '/hr/settings'); await H.click('button:has-text("Save rules")'); await toast(H);
+  ok('Saving the rules keeps the holidays', (await settings()).holidays.length === hol.length);
+
+  // Christmas look.
+  const fest = async (p) => p.evaluate(() => document.documentElement.getAttribute('data-fest'));
+  await H.selectOption('select[name="festival"]', 'christmas'); await H.click('button:has-text("Save rules")'); await toast(H);
+  await go(E, '/home');
+  ok('Christmas look: snow and festive page', (await fest(E)) === 'christmas' && (await E.locator('.snow i').count()) > 10);
+  ok('Home greets with Merry Christmas and a tree', /Merry Christmas/.test(await E.textContent('.hello h2')) && (await E.locator('.hello polygon').count()) > 0);
+  await H.selectOption('select[name="festival"]', 'off'); await H.click('button:has-text("Save rules")'); await toast(H);
+  await go(E, '/home');
+  ok('Festival look off: no snow', !(await fest(E)) && !(await E.locator('.snow').count()));
+  await H.selectOption('select[name="festival"]', 'auto'); await H.click('button:has-text("Save rules")'); await toast(H);
+  const md = istToday.slice(5);
+  await go(E, '/home');
+  ok('Automatic: Christmas only from 15 Dec to 1 Jan', ((await fest(E)) === 'christmas') === (md >= '12-15' || md <= '01-01'));
+
+  // Birthdays.
+  const pu = ids.Puneet;
+  const dob = `1996-${istToday.slice(5)}`;
+  await q(`insert into hr_records (person_id, personal) values ($1, jsonb_build_object('dob', $2::text))
+           on conflict (person_id) do update set personal = hr_records.personal || jsonb_build_object('dob', $2::text)`, [pu, dob]);
+  const E2 = await login('puneet@example.com', { pw: 'new-password-1' });
+  await closeGuide(E2);
+  await E2.waitForSelector('.bday-card', { timeout: 8000 }).catch(() => {});
+  ok('Birthday person sees "Happy birthday" after login', /Happy birthday, .*Puneet!/.test(await E2.locator('.bday-card h2').textContent({ timeout: 3000 }).catch(() => '')));
+  ok('…and no meme on top of it', !(await E2.locator('.meme').count()));
+  await E2.click('.bday-card button', { timeout: 5000 }).catch(() => {});
+  await go(E2, '/home');
+  ok('…once a day (not again on reload), and Home says Happy birthday', !(await E2.locator('.bday-card').count()) && /Happy birthday/.test(await E2.textContent('.hello h2', { timeout: 5000 }).catch(() => '')));
+  const K = await login('khushi@example.com');
+  ok('Teammates see whose birthday it is', /Puneet’s birthday today/.test(await K.textContent('main')));
+  const nowM = (() => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); return h * 60 + m; })();
+  const cr = await (await fetch(`${U}/api/cron/reminders?key=${CRON}`)).json();
+  if (nowM >= 9 * 60) {
+    ok('Cron sends birthday notifications (to Puneet and the team)', (cr.sent || []).some((x) => /:bday$/.test(x)) && (cr.sent || []).some((x) => /:bday:/.test(x)), JSON.stringify(cr.sent).slice(0, 120));
+    const again = await (await fetch(`${U}/api/cron/reminders?key=${CRON}`)).json();
+    ok('…only once a day', !(again.sent || []).some((x) => /bday/.test(x)));
+  } else ok('Birthday notifications wait until 9:00 (skipped before then)', !(cr.sent || []).some((x) => /bday/.test(x)));
+  await go(H, '/hr/settings');
+  ok('Settings has a Birthdays switch, on by default', await H.locator('input[name="birthdays"]').isChecked());
+  await H.locator('input[name="birthdays"]').uncheck(); await H.click('button:has-text("Save rules")'); await toast(H);
+  await go(K, '/home');
+  ok('With birthdays off, teammates see nothing', !/birthday today/.test(await K.textContent('main')));
+  await H.locator('input[name="birthdays"]').check(); await H.click('button:has-text("Save rules")'); await toast(H);
+
+  // Kanban on Home.
+  await q('insert into day_logs (person_id, date, plan) values ($1, $2, $3) on conflict (person_id, date) do update set plan = excluded.plan', [ids.Khushi, istToday, JSON.stringify([
+    { id: 'kb1', text: 'Board task one', status: 'todo' }, { id: 'kb2', text: 'Board task two', status: 'todo' }, { id: 'kb3', text: 'Board task three', status: 'doing' }])]);
+  await go(K, '/home');
+  await K.click('.vsw button:has-text("Board")');
+  ok('Home tasks switch to a board with 5 columns', (await K.locator('.kanban .kcol').count()) === 5);
+  ok('Cards sit in their status column', (await K.locator('.kcol.k-todo .kcard').count()) === 2 && (await K.locator('.kcol.k-doing .kcard').count()) === 1);
+  await K.locator('.kcard:has-text("Board task one") select').selectOption('done');
+  await K.waitForTimeout(800);
+  const kplan = async () => (await one('select plan from day_logs where person_id=$1 and date=$2', [ids.Khushi, istToday])).plan;
+  ok('Changing status on a card saves it (moves to Done)', (await kplan()).find((x) => x.id === 'kb1')?.status === 'done' && (await K.locator('.kcol.k-done .kcard:has-text("Board task one")').count()) === 1);
+  // Headless Chrome's mouse drag carries no data, so fire the real drag events with one shared DataTransfer.
+  const dt = await K.evaluateHandle(() => new DataTransfer());
+  await K.locator('.kcard:has-text("Board task two")').dispatchEvent('dragstart', { dataTransfer: dt });
+  await K.locator('.kcol.k-hold').dispatchEvent('dragover', { dataTransfer: dt });
+  await K.locator('.kcol.k-hold').dispatchEvent('drop', { dataTransfer: dt });
+  await K.waitForTimeout(800);
+  ok('Dragging a card to another column saves it', (await kplan()).find((x) => x.id === 'kb2')?.status === 'hold', (await kplan()).find((x) => x.id === 'kb2')?.status);
+  await go(K, '/home');
+  ok('The board view is remembered', (await K.locator('.kanban').count()) === 1);
+  await K.click('.vsw button:has-text("List")');
+
+  // HR: team tasks.
+  await go(H, '/tasks');
+  ok('HR has a Team tasks page', await H.locator('.side a[href="/tasks"]').count() > 0 && /completed|No tasks/.test(await H.textContent('main')));
+  await H.click('.vsw button:has-text("Board")');
+  ok('Team board shows everyone’s cards with names', (await H.locator('.kanban .kcard .kwho').count()) > 0 && (await H.locator('.kcard:has-text("Board task three")').count()) === 1);
+  await H.locator('.kcard:has-text("Board task three") select').selectOption('done');
+  await H.waitForTimeout(800);
+  ok('HR can move someone’s task', (await kplan()).find((x) => x.id === 'kb3')?.status === 'done');
+  ok('…and it is audited', !!(await one("select 1 from audit_log where action='task.status' and target_id=$1", [ids.Khushi])));
+  await H.click('.vsw button:has-text("List")');
+  await H.selectOption('select[name="tt-who"]', String(ids.Khushi));
+  ok('List view, filtered to one person', (await H.locator('.tl-g').count()) === 1 && /Board task one/.test(await H.textContent('.tlist')));
+  await H.click('button:has-text("Assign a task")');
+  ok('Assign a task opens from Team tasks', await H.waitForSelector('.sheet #assign', { timeout: 5000 }).then(() => true, () => false));
+  await H.keyboard.press('Escape');
+
+  // HR clocks someone in and out.
+  if (!sunday) {
+    await q('delete from day_logs where person_id=$1 and date=$2', [ids.Radhika, istToday]);
+    await q("delete from leaves where person_id=$1 and date=$2", [ids.Radhika, istToday]);
+    await go(H, '/team');
+    const row = H.locator('.pr', { hasText: 'Radhika' }).first();
+    await row.locator('button[name="hr-clock"]:has-text("Clock in")').click();
+    ok('HR opens Clock in for someone', await H.waitForSelector('.sheet:has-text("Clock in Radhika")', { timeout: 5000 }).then(() => true, () => false));
+    await H.fill('.sheet input[name="hc-time"]', '23:59');
+    await H.click('.sheet button[name="hc-save"]');
+    const t1 = await toast(H);
+    if (nowM < 23 * 60 + 50) ok('A future time is refused', /hasn’t happened/.test(t1), t1);
+    await H.fill('.sheet input[name="hc-time"]', '00:00'); await H.fill('.sheet input[name="hc-time"]', new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.now() - 60000)));
+    await H.click('.sheet button[name="hc-save"]');
+    ok('HR clocks Radhika in', /clocked in at/.test(await toast(H)));
+    const r1 = await one('select check_in_src, check_in_at, late_status from day_logs where person_id=$1 and date=$2', [ids.Radhika, istToday]);
+    ok('Saved as clocked in by HR, with a late status', r1?.check_in_src === 'hr' && !!r1.check_in_at && !!r1.late_status, JSON.stringify(r1));
+    ok('Audited', !!(await one("select 1 from audit_log where action='day.hrclock' and target_id=$1", [ids.Radhika])));
+    await go(H, '/team');
+    await H.locator('.pr', { hasText: 'Radhika' }).first().locator('button[name="hr-clock"]:has-text("Clock out")').click();
+    await H.click('.sheet button[name="hc-save"]');
+    ok('HR clocks Radhika out', /clocked out at/.test(await toast(H)));
+    ok('Saved as clocked out by HR', (await one('select check_out_src from day_logs where person_id=$1 and date=$2', [ids.Radhika, istToday]))?.check_out_src === 'hr');
+    await go(H, '/team');
+    ok('No clock button once the day is done', !(await H.locator('.pr', { hasText: 'Radhika' }).first().locator('button[name="hr-clock"]').count()));
+  }
+  await shot(H, '12d-team-tasks');
+});
+
 sec('13. Phone layout (390px) and timings');
 await step('mobile', async () => {
   const m = await login('puneet@example.com', { pw: 'new-password-1', width: 390 });
@@ -1045,7 +1190,7 @@ await step('mobile', async () => {
     await shot(m, 'mobile' + u.replace(/\//g, '-'));
   }
   ok('Bottom bar visible on phones', await m.locator('.bnav').isVisible());
-  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (6 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 6 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
+  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (7 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 7 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
   const hm = await login('krish@example.com', { role: 'hr', width: 390 });
   for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
 });

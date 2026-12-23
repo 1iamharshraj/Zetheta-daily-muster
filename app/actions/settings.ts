@@ -12,6 +12,8 @@ import { METRICS, defaultMetrics } from '@/lib/constants';
 import { hashPassword, tempPassword } from '@/lib/crypto';
 import type { WorkType } from '@/lib/db/schema';
 import { newTypeId, paidTypes, type LeaveType } from '@/lib/leave';
+import { asFestivalSetting } from '@/lib/festival';
+import { cleanHolidays, fromHoliday, type Holiday } from '@/lib/holidays';
 
 type R = { ok?: string; error?: string };
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -39,8 +41,6 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
   for (const k of ['officeStart', 'planBy', 'eodBy']) if (!HM.test(String(v[k]))) return { error: 'Times must be like 10:00.' };
   const goLive = parseDmy(String(v.goLive || ''));
   if (!goLive) return { error: 'Rules count from: enter a date as dd-mm-yyyy.' };
-  const hol = parseDateLines(String(v.holidays || ''), true);
-  if (hol.bad) return { error: `Holiday line not understood: “${hol.bad}”. Use dd-mm-yyyy Name.` };
   const gms = parseDateLines(String(v.gamesdays || ''), false);
   if (gms.bad) return { error: `Gamesday line not understood: “${gms.bad}”. Use dd-mm-yyyy.` };
   const workdays = (Array.isArray(v.workdays) ? v.workdays : []).map(Number).filter((x) => x >= 0 && x <= 6);
@@ -53,15 +53,30 @@ export async function saveSettings(v: Record<string, unknown>): Promise<R> {
     officeDaysPerWeek: n('officeDaysPerWeek', 0, 7), weeklyHours: n('weeklyHours', 1, 80),
     dailyMaxHours: n('dailyMaxHours', 1, 24), weeklyMaxHours: n('weeklyMaxHours', 1, 100),
     leaveYearStartMonth: n('leaveYearStartMonth', 1, 12), goLive, lateAppliesToWfh: !!v.lateAppliesToWfh, lateAppliesToRemote: !!v.lateAppliesToRemote,
-    workdays: [...new Set(workdays)].sort(), holidays: hol.out!, gamesdays: gms.out!,
+    workdays: [...new Set(workdays)].sort(), gamesdays: gms.out!,
     reminders: { email: !!v.remindEmail, push: !!v.remindPush },
     selfTasks: v.selfTasks !== false,
     memes: v.memes !== false,
+    festival: asFestivalSetting(v.festival),
+    birthdays: v.birthdays !== false,
   };
   await setConfig('settings', s);
   await audit(me.id, 'settings.save', null, { before: prev, after: s });
   refresh();
   return { ok: 'Rules saved.' };
+}
+
+/** Holidays page: HR replaces the whole list. Clock-in is closed on these days. */
+export async function saveHolidays(list: Holiday[]): Promise<R> {
+  const me = await actionHr();
+  const { out, error } = cleanHolidays(list);
+  if (error) return { error };
+  const prev = await getSettings();
+  const holidays = out!.map(fromHoliday);
+  await setConfig('settings', { ...prev, holidays });
+  await audit(me.id, 'holidays.save', null, { before: prev.holidays, after: holidays });
+  refresh();
+  return { ok: `Holidays saved (${holidays.length}).` };
 }
 
 /** Settings → Leave types. LWP is built in and never listed here. */

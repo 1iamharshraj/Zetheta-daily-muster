@@ -4,7 +4,8 @@ import { cache } from 'react';
 import { db, t } from './db';
 import { withDefaults, type Settings } from './settings';
 import type { Days, DayRec, LeaveLite } from './rules';
-import { byName } from './names';
+import { byName, shortName } from './names';
+import { nextBirthday } from './birthday';
 import { keyOf } from './time';
 
 export type Person = typeof t.people.$inferSelect;
@@ -102,4 +103,15 @@ export async function getAssigned(from: string, to: string, personId?: number) {
   const rows = await db.select({ personId: t.dayLogs.personId, date: t.dayLogs.date, plan: t.dayLogs.plan }).from(t.dayLogs).where(and(...conds));
   return rows.flatMap((r) => r.plan.filter((x) => x.assignedBy).map((x) => ({ personId: r.personId, date: r.date, id: x.id, text: x.text, status: x.status, by: x.assignedByName || 'HR', from: x.from, to: x.to, meeting: x.meeting, link: x.link, note: x.note, until: x.until })))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** Active people's birthdays: today, and the next `days` days. Only day and month leave the server. */
+export async function getBirthdays(today: string, days = 30) {
+  const rows = await db.select({ id: t.people.id, fullName: t.people.fullName, photo: t.people.photo, dob: sql<string | null>`${t.hrRecords.personal}->>'dob'` })
+    .from(t.people).innerJoin(t.hrRecords, eq(t.hrRecords.personId, t.people.id)).where(eq(t.people.status, 'active'));
+  const last = keyOf(Date.parse(today + 'T12:00:00Z') + days * 864e5);
+  return rows.flatMap((r) => {
+    const date = nextBirthday(r.dob, today);
+    return date && date <= last ? [{ id: r.id, name: shortName(r.fullName), photo: r.photo, date }] : [];
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.name.localeCompare(b.name)));
 }

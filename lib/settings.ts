@@ -1,4 +1,5 @@
 import { paidTypes, DEFAULT_LEAVE_TYPES, type LeaveType } from './leave';
+import type { FestivalSetting } from './festival';
 
 export type Settings = {
   officeStart: string; graceMin: number; latesPerHalfDay: number; severeLateMin: number;
@@ -21,6 +22,10 @@ export type Settings = {
   leaveTypes: LeaveType[];
   /** Fun memes at clock-in/out, finished tasks, blockers. HR can switch them off for everyone. */
   memes: boolean;
+  /** Festival look (snow and colours at Christmas…): 'auto' by date, 'off', or one festival always on. */
+  festival: FestivalSetting;
+  /** Happy-birthday greeting on the day, and a note to the team. */
+  birthdays: boolean;
 };
 
 export const DEFAULTS: Settings = {
@@ -31,6 +36,8 @@ export const DEFAULTS: Settings = {
   workdays: [1, 2, 3, 4, 5], holidays: [], gamesdays: [],
   reminders: { email: true, push: true },
   memes: true,
+  festival: 'auto',
+  birthdays: true,
   selfTasks: true,
   leaveTypes: DEFAULT_LEAVE_TYPES,
 };

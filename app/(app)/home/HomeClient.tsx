@@ -10,6 +10,9 @@ import { PracticeNote } from '@/components/PracticeNote';
 import { MemeHost, showMeme, useClockInMeme } from '@/components/Memes';
 import { TaskExtras } from '@/components/TaskExtras';
 import { NotifyNudge } from '@/components/TaskReminders';
+import { BirthdayCelebration, TreeArt } from '@/components/Celebrate';
+import { TaskBoard, useTaskView, ViewSwitch } from '@/components/TaskBoard';
+import type { Festival } from '@/lib/festival';
 import { clockIn, clockOut, saveSummary, addTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
 import { METRICS, TSTAT, modeLabel } from '@/lib/constants';
 import { fmtLong, fmtShort, hm2m, hrs, kd, m2label, minsOf, num, tLabel, TZ } from '@/lib/time';
@@ -18,6 +21,8 @@ import type { Mode, Task, TaskStatus } from '@/lib/db/schema';
 
 type D = {
   first: string; empNo: string; role: string; type: 'hybrid' | 'remote' | 'part'; metrics: string[];
+  bday: { mine: boolean; others: string[] };
+  fest: Festival | null;
   s: Settings; today: string; serverNow: number; nowMins: number; tag: string;
   /** Days since the previous clock-in (0 if none). */
   awayDays: number;
@@ -74,7 +79,8 @@ export function HomeClient({ d }: { d: D }) {
   const { run, pending, toast } = useAction();
   const router = useRouter();
   const fun = s.memes !== false;
-  useClockInMeme(fun, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null, d.awayDays);
+  // On your birthday the greeting is the only pop-up.
+  useClockInMeme(fun && !d.bday.mine, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null, d.awayDays);
   const modes: Mode[] = d.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
   const [mode, setMode] = useState<Mode>(rec?.intent && modes.includes(rec.intent) ? rec.intent : modes[0]);
   const [note, setNote] = useState(rec?.meetingNote || '');
@@ -84,7 +90,7 @@ export function HomeClient({ d }: { d: D }) {
   const noteRef = useRef<HTMLInputElement>(null);
   const fullLeave = !!(d.leave && !d.leave.half);
   const nowM = minsOf(now), hr = Math.floor(nowM / 60);
-  const hi = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const hi = d.bday.mine ? 'Happy birthday' : d.fest ? d.fest.greet : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
 
   const doClockIn = () => {
     if (mode === 'meeting' && !note.trim()) { noteRef.current?.focus(); toast('Say where the meeting or event is, then tap Clock in.'); return; }
@@ -104,11 +110,15 @@ export function HomeClient({ d }: { d: D }) {
       <Topbar title="Home">{cta}</Topbar>
       <main id="app" className="anim">
         <section className="hello">
-          <div><h2>{hi}, {d.first}</h2><p className="hrole">{d.empNo}{d.role ? ' · ' + d.role : ''}</p></div>
+          <div><h2>{hi}, {d.first}{d.bday.mine ? ' 🎂' : ''}</h2><p className="hrole">{d.empNo}{d.role ? ' · ' + d.role : ''}</p></div>
           <span className="chip">{fmtLong(today)}{d.tag ? ' · ' + d.tag : ''}</span>
-          <HeroArt hr={hr} />
+          {d.fest?.id === 'christmas' ? <TreeArt /> : <HeroArt hr={hr} />}
         </section>
         <PracticeNote goLive={d.s.goLive} today={today} />
+        {d.bday.mine && <BirthdayCelebration name={d.first} today={today} />}
+        {d.bday.others.length > 0 && (
+          <div className="homeband bday-band"><span>🎂 It’s {listNames(d.bday.others)}’s birthday today. Send your wishes!</span></div>
+        )}
         {d.requestsWaiting > 0 && (
           <Link className="homeband" href="/requests#incoming"><span>{d.requestsWaiting} teammate request{d.requestsWaiting > 1 ? 's' : ''} waiting for your answer</span><span>Review →</span></Link>
         )}
@@ -165,6 +175,8 @@ export function HomeClient({ d }: { d: D }) {
     </>
   );
 }
+
+const listNames = (a: string[]) => (a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
 function lateChip(d: D) {
   const r = d.rec!;
@@ -249,9 +261,12 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
   plan.forEach((x) => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
   const done = cnt.done || 0;
   const add = () => { const v = text.trim(); if (!v) return; setText(''); run(() => addTask(v), () => document.getElementById('newtask')?.focus()); };
+  const [view, setView] = useTaskView('home');
+  const setStatus = (x: Task, v: TaskStatus) => run(() => setTaskStatus(x.id, v), () => { if (v === 'done' && x.status !== 'done') showMeme('done', plan.every((y) => y.id === x.id || y.status === 'done') ? 'Every task done today!' : `Done: ${x.text}`); });
   return (
     <section className="card" id="sec-tasks">
       <div className="sec-h"><h3>Today’s tasks</h3>
+        {plan.length > 0 && <ViewSwitch v={view} set={setView} />}
         {!plan.length ? (d.rec?.checkInAt && nowM > pb ? <Chip c="warn">Overdue · due {m2label(pb)}</Chip> : <Chip c="mute">Plan by {m2label(pb)}</Chip>)
           : <Chip c={done === plan.length ? 'ok' : 'mute'}>{done} of {plan.length} completed</Chip>}
       </div>
@@ -259,19 +274,20 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
         <Bar v={done} max={plan.length} />
         <div className="tsum">{(Object.keys(TSTAT) as TaskStatus[]).filter((k) => cnt[k]).map((k) => <Chip key={k} c={TSTAT[k].c}>{cnt[k]} {TSTAT[k].l.toLowerCase()}</Chip>)}</div>
         {plan.some((x) => x.from && x.status !== 'done') && <NotifyNudge />}
+        {view === 'board' ? <TaskBoard cards={plan.map((x) => ({ key: x.id, task: x, sub: x.assignedBy ? `from ${x.assignedByName || 'HR'}` : x.requestId ? `requested by ${x.requestedByName}` : undefined }))} onMove={(c, v) => setStatus(c.task, v)} /> : (
         <div className="ttab" role="table" aria-label="Today’s tasks">
           <div className="trow th" role="row"><span className="tn">#</span><span className="ttx">Task</span><span>Status</span><span /></div>
           {plan.map((x, j) => (
             <div key={x.id} className={'trow s-' + x.status}>
               <span className="tn">{j + 1}</span>
               <span className="ttx">{x.text}{x.carried && <> <em className="carried">carried over</em></>}{x.assignedBy && <> <em className="carried assigned">from {x.assignedByName || 'HR'}</em></>}{x.requestId && <> <em className="carried requested">requested by {x.requestedByName}</em></>}<TaskExtras x={x} /></span>
-              <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => { const v = e.target.value as TaskStatus; run(() => setTaskStatus(x.id, v), () => { if (v === 'done' && x.status !== 'done') showMeme('done', plan.every((y) => y.id === x.id || y.status === 'done') ? 'Every task done today!' : `Done: ${x.text}`); }); }}>
+              <select className={'stsel s-' + x.status} value={x.status} aria-label={`Status of task ${j + 1}`} onChange={(e) => setStatus(x, e.target.value as TaskStatus)}>
                 {(Object.keys(TSTAT) as TaskStatus[]).map((k) => <option key={k} value={k}>{TSTAT[k].l}</option>)}
               </select>
               {x.assignedBy || x.requestId ? <span className="x" aria-hidden="true" title={x.assignedBy ? 'Assigned by HR, so it can’t be removed' : 'You accepted this request, so it stays on your list'} /> : <button className="x" onClick={() => run(() => deleteTask(x.id))} aria-label={`Remove task ${j + 1}`}>×</button>}
             </div>
           ))}
-        </div>
+        </div>)}
       </>) : <p className="hint">{d.selfTasks ? 'What will you work on today? Add each task below, then keep its status up to date through the day.' : 'Your tasks come from HR and from requests you accept. Nothing assigned for today yet.'}</p>}
       {d.selfTasks && <div className="add">
         <input id="newtask" type="text" maxLength={200} placeholder="Type a task and press Enter" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />

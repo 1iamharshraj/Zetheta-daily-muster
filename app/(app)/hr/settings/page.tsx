@@ -23,7 +23,7 @@ export default async function SettingsPage() {
       <main id="app" className="anim">
         {pending.length > 0 && <Pending pending={pending} free={people.filter((p) => !p.hasAccount && p.active).map((p) => ({ id: p.id, name: p.name }))} />}
         <div className="toolbar"><h2>Settings</h2><Link className="btn sm" href="/rules">See the rules as the team sees them</Link></div>
-        <RulesForm s={{ ...s, goLive: dmy(s.goLive), holidays: s.holidays.map((h) => dmy(h.slice(0, 10)) + h.slice(10)), gamesdays: s.gamesdays.map(dmy) }}
+        <RulesForm s={{ ...s, goLive: dmy(s.goLive), gamesdays: s.gamesdays.map(dmy) }}
           channels={{ email: emailEnabled(), push: pushEnabled() }} />
         <LeaveTypesForm key={JSON.stringify(s.leaveTypes)} types={s.leaveTypes} />
         <Roster people={people} meId={me.id} superadmin={me.isSuperadmin} />

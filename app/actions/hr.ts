@@ -6,13 +6,14 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionHr } from '@/lib/auth';
 import { audit, dbNow, getSettings } from '@/lib/data';
-import { getDay, upsertDay, liveLeaveOn, rid } from '@/lib/day';
+import { getDay, upsertDay, liveLeaveOn, rid, carryCandidates, carryTask, relinkRequests } from '@/lib/day';
 import { shortName } from '@/lib/names';
 import { addD } from '@/lib/time';
-import { computeLate } from '@/lib/rules';
+import { computeLate, gameSet, holidayName, isWorkday } from '@/lib/rules';
 import { fmtShort, hm2m, isoAt, keyOf as keyOfNow } from '@/lib/time';
 import { notifyPerson } from '@/lib/notify';
-import type { LeaveKind, Mode } from '@/lib/db/schema';
+import type { LeaveKind, Mode, TaskStatus } from '@/lib/db/schema';
+import { minsOf, tLabel } from '@/lib/time';
 
 type R = { ok?: string; error?: string };
 const person = async (id: number) => (await db.select().from(t.people).where(eq(t.people.id, id)).limit(1))[0];
@@ -136,4 +137,62 @@ export async function decideEdit(personId: number, k: string, approve: boolean):
   if (!approve) await notifyPerson(personId, 'Attendance change not accepted', `Your change to ${fmtShort(k)} was reverted by HR.`, '/attendance');
   refresh();
   return { ok: approve ? 'Change accepted.' : 'Change rejected and reverted.' };
+}
+
+/**
+ * HR clocks someone in or out for today (forgot, no phone, at the front desk…).
+ * Time defaults to now and can't be in the future. Late marks follow the normal rules. Marked as done by HR.
+ */
+export async function hrClock(personId: number, action: 'in' | 'out', opts: { mode?: Mode; time?: string; note?: string } = {}): Promise<R> {
+  const me = await actionHr();
+  const p = await person(personId);
+  if (!p || p.status !== 'active') return { error: 'Person not found.' };
+  const now = await dbNow();
+  const today = keyOfNow(now), name = shortName(p.fullName);
+  const time = String(opts.time || '').trim();
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: 'Enter the time like 10:05.' };
+  // A minute or two ahead is just a device clock running fast: use now.
+  if (time && hm2m(time) > minsOf(now) + 5) return { error: 'That time hasn’t happened yet.' };
+  const at = time && hm2m(time) <= minsOf(now) ? isoAt(today, time) : now.toISOString();
+  const day = await getDay(personId, today);
+  if (action === 'in') {
+    const modes: Mode[] = p.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
+    const mode = opts.mode && modes.includes(opts.mode) ? opts.mode : modes[0];
+    const note = String(opts.note || '').trim().slice(0, 120);
+    if (mode === 'meeting' && !note) return { error: 'Say where the meeting or event is.' };
+    if (day?.checkInAt) return { error: `${name} is already clocked in today.` };
+    const lv = await liveLeaveOn(personId, today);
+    if (lv && !lv.half) return { error: `${name} is on leave today. Cancel the leave first.` };
+    const s = await getSettings();
+    if (!isWorkday(s, today) && !gameSet(s).has(today)) return { error: `${holidayName(s, today) ? 'Today is a holiday' : 'Today isn’t a working day'}, so clock-in is closed.` };
+    let plan = day?.plan || [];
+    if (!plan.length) plan = (await carryCandidates(personId, today)).items.map(carryTask);
+    await upsertDay(personId, today, { mode, checkInAt: at, checkInSrc: 'hr', meetingNote: mode === 'meeting' ? note : null, plan, intent: null, ...computeLate(s, p, today, mode, at) });
+    await relinkRequests(today, plan);
+    await audit(me.id, 'day.hrclock', personId, { action, at, mode });
+    await notifyPerson(personId, 'Clocked in by HR', `${shortName(me.fullName)} clocked you in at ${tLabel(at)}.`, '/home');
+    refresh();
+    return { ok: `${name} clocked in at ${tLabel(at)}.` };
+  }
+  if (!day?.checkInAt) return { error: `${name} hasn’t clocked in today.` };
+  if (day.checkOutAt) return { error: `${name} has already clocked out.` };
+  if (Date.parse(at) <= Date.parse(day.checkInAt)) return { error: 'Clock-out must be after the clock-in time.' };
+  await upsertDay(personId, today, { checkOutAt: at, checkOutSrc: 'hr' });
+  await audit(me.id, 'day.hrclock', personId, { action, at });
+  await notifyPerson(personId, 'Clocked out by HR', `${shortName(me.fullName)} clocked you out at ${tLabel(at)}. Add your day’s summary on Home.`, '/home');
+  refresh();
+  return { ok: `${name} clocked out at ${tLabel(at)}.` };
+}
+
+/** HR moves a task on someone's board (Team tasks). */
+export async function hrSetTaskStatus(personId: number, date: string, taskId: string, status: TaskStatus): Promise<R> {
+  const me = await actionHr();
+  if (!['todo', 'doing', 'hold', 'blocked', 'done'].includes(status)) return { error: 'Unknown status.' };
+  const day = await getDay(personId, date);
+  const task = day?.plan.find((x) => x.id === taskId);
+  if (!task) return { error: 'That task is no longer there. Refresh the page.' };
+  await upsertDay(personId, date, { plan: day!.plan.map((x) => (x.id === taskId ? { ...x, status } : x)) });
+  await audit(me.id, 'task.status', personId, { date, text: task.text, from: task.status, to: status });
+  refresh();
+  return {};
 }

@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-305%2F305%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-345%2F345%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -82,6 +82,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 
 ### 👤 For everyone
 - **Clock in / out** on the server clock (IST): Office, WFH, Remote or Meeting/Event (with a note). Closed on weekly offs and holidays
+- **Holidays page** for everyone: the year's list by month, the next holiday with a countdown; HR edits it there (one click adds the fixed national holidays)
+- **Tasks as a list or a Kanban board** (To do, In progress, On hold, Blocked, Done): drag a card or pick its status; the choice is remembered
 - **Forgot password**: self-service reset link by email (30 minutes, single use) when email is set up; HR is always told and sees the request on the HR desk
 - **Live clock card**: elapsed timer, late chip, progress through the day
 - **Today's tasks**: work **assigned by HR**, **requests accepted** from teammates, and (if HR allows) your own to-dos. Statuses *Not started / In progress / On hold / Blocked / Completed*; unfinished tasks **carry over** automatically
@@ -97,6 +99,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Bank, PAN and Aadhaar**: encrypted with AES-256-GCM, shown masked (last 4 only), full numbers revealed on request and audited; PAN, IFSC and Aadhaar (Verhoeff checksum) are validated; the account number is typed twice
 - **Reminders** by email and browser push, including a reminder before each meeting or timed task (shown by the open tab on time, and pushed by the server for closed tabs)
 - **A little fun**: a meme when you clock in 15+ or 30+ min late or just inside the grace period, finish a task, flag a blocker, or clock out (early, on time, or 2+ hours after the summary time). Once a day, never on WFH or excused days, never blocks the screen; HR can switch memes off in Settings
+- **Birthdays**: a *Happy birthday* greeting with confetti after login on the day, teammates see whose birthday it is, upcoming birthdays in *Coming up*, and a morning push to the person and the team (day and month only; HR switch in Settings)
+- **Festival look**: Christmas (snow, lights, a festive greeting and tree) shows automatically from 15 Dec to 1 Jan; HR can turn it off or keep it on
 - **Light, dark and auto** themes · sidebar closes to an icon rail (remembered) · works on phones (bottom bar + menu)
 - **Practice period notice** before go-live explains why every number still reads 0
 
@@ -107,6 +111,8 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Attendance sheet** (muster roll): people × days, late marks, ½-day flags, output totals, copy to Google Sheets
 - **HR desk**: approve/reject leave with a comment, review past-day edits (reject = revert), convert absences, balances, HR to-do
 - **Assign tasks and meetings** to one person or many, with an optional **time slot** (from/to), **meeting link** (Meet, Zoom, Teams… shown as a *Join* button), **note** and **reminder** (at start, 5/10/15/30/60 min before); track status, withdraw
+- **Team tasks**: everyone's tasks for any day as a board or a list, filter by person, move a task's status (audited), assign from the same page
+- **Clock someone in or out** from Team overview (forgot, no phone…): pick where they're working and the time; late marks follow the usual rules, the person is notified, and the day shows it was done by HR
 - **Spot checks**: "Seen" / "Not in" (Not in = absent)
 - **Person pages**: excuse late marks, correct times, full day-by-day history
 - **Weekly reviews**: set each person's weekly targets (up to 4 weeks ahead), then status + feedback
@@ -114,7 +120,7 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Leave types** (*Settings → Leave types*): add, rename or retire types; set days per year, a short code, whether they cover late-mark cuts and absences (in list order), whether they need notice, and a note shown when applying. Medical leave ships by default (7 days, no notice needed). LWP is built in
 - **CSV registers**: employees, muster roll, attendance, leave (one column set per type), overtime, **payroll summary**
 - **Compliance tracker**: Maharashtra S&E, labour codes, MLWF, PT, ESIC, POSH, EPF… with thresholds
-- **Settings**: rules, working days, holidays, Gamesdays, roster, sign-ups, accounts, reminders, and whether employees may add their own tasks
+- **Settings**: rules, working days, Gamesdays, festival look, birthdays, roster, sign-ups, accounts, reminders, and whether employees may add their own tasks
 - **Audit log** of every HR action
 
 </td></tr>
@@ -465,7 +471,7 @@ flowchart LR
 3. **Reminders.** In GitHub, under *Settings → Secrets and variables → Actions*, add `APP_URL` and `CRON_SECRET`. The `Reminders` workflow then calls the app every 5 minutes, 07:30–22:30 IST, every day (meeting reminders need it often; GitHub may start runs a few minutes late, but the open app tab shows reminders on time). (Vercel Hobby allows only a daily cron; on Pro you could use Vercel Cron instead.)
 4. **Push notifications** (optional). Run `npx web-push generate-vapid-keys`, then set the three VAPID variables.
 5. **Email** (optional). Set the SMTP variables, e.g. a Google Workspace app password.
-6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules* (go-live date, holidays), and adds emails for anyone who'll sign in with one.
+6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules* (go-live date) and *Holidays*, and adds emails for anyone who'll sign in with one.
 
 ---
 
@@ -495,7 +501,8 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | HR lost their phone | A superadmin uses *Reset 2-step*; they scan a new QR at the next HR sign-in |
 | Someone leaves | Untick **Active** in *Settings → Team* (history is kept; sign-in is blocked) |
 | Give HR access | Superadmin: *Settings → Team → More → HR access* |
-| Change rules / holidays | *Settings → Rules* (changes don't rewrite past late marks) |
+| Change rules | *Settings → Rules* (changes don't rewrite past late marks) |
+| Change holidays | *Holidays → Edit holidays* |
 | Monthly registers | *Employee records* or *Compliance* → download CSVs |
 | Check reminders ran | GitHub → *Actions → Reminders* (JSON lists who was reminded) |
 | Who changed what | `audit_log` table (every HR action, with before/after) |
@@ -509,7 +516,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **305 checks across 19 sections**: meetings and multi-day tasks (time, link, note, From–To dates, validation, cron and in-tab reminders sent once), memes (each trigger, once a day, WFH/excused exempt, HR switch), bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **345 checks across 20 sections**: holidays page (HR edits, national holidays, validation), birthdays (greeting once a day, team note, cron push once, HR switch), Christmas look (forced, off, automatic window), Kanban boards (Home and Team tasks: drag, status menu, view remembered, HR moves audited), HR clock-in/out (future time refused, late status, audited), meetings and multi-day tasks (time, link, note, From–To dates, validation, cron and in-tab reminders sent once), memes (each trigger, once a day, WFH/excused exempt, HR switch), bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.

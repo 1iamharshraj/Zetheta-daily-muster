@@ -2,14 +2,17 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Chip, useAction } from '@/components/ui';
+import { Avatar, Chip, Modal, useAction } from '@/components/ui';
 import { Icon } from '@/components/Icon';
-import { spotCheck } from '@/app/actions/hr';
+import { hrClock, spotCheck } from '@/app/actions/hr';
+import type { Mode } from '@/lib/db/schema';
 import { addD, fmtLong, TZ } from '@/lib/time';
 
 export type PulseRow = {
   id: number; name: string; empNo: string; role: string; photo: string | null; chip: [string, string];
   tasks: [number, number]; blocked: boolean; canSpot: boolean;
+  /** HR may clock this person in or out now. */
+  clock: 'in' | 'out' | null; type: string;
   f: { office: boolean; meeting: boolean; remote: boolean; late: boolean; missing: boolean; leave: boolean };
 };
 export type Attn = { id: number; name: string; txt: string; c: string };
@@ -36,6 +39,7 @@ function LiveClock({ serverNow }: { serverNow: number }) {
 
 export function TeamClient({ d, today, serverNow, rows, attn, workday = true }: { d: string; today: string; serverNow: number; rows: PulseRow[]; attn: Attn[] | null; workday?: boolean }) {
   const [tf, setTf] = useState<F | null>(null);
+  const [clk, setClk] = useState<PulseRow | null>(null);
   const router = useRouter();
   const { run } = useAction();
   const c = Object.fromEntries((['office', 'meeting', 'remote', 'late', 'missing', 'leave'] as F[]).map((k) => [k, rows.filter((r) => r.f[k]).length])) as Record<F, number>;
@@ -79,6 +83,11 @@ export function TeamClient({ d, today, serverNow, rows, attn, workday = true }: 
               <li key={r.id} className="pr clickable" onClick={() => router.push(`/team/${r.id}`)}>
                 <Avatar name={r.name} photo={r.photo} />
                 <span className="pn"><b>{r.name}</b><small>{r.empNo}{r.role ? ` · ${r.role}` : ''}</small>
+                  {r.clock && (
+                    <span className="spot" onClick={(e) => e.stopPropagation()}>
+                      <button className="btn sm" name="hr-clock" onClick={() => setClk(r)}>{r.clock === 'in' ? 'Clock in' : 'Clock out'}</button>
+                    </span>
+                  )}
                   {r.canSpot && (
                     <span className="spot" onClick={(e) => e.stopPropagation()}><span className="note">Spot check:</span>
                       <button className="btn sm" title="Seen in office" onClick={() => run(() => spotCheck(r.id, d, 'yes'))}>Seen</button>
@@ -115,6 +124,33 @@ export function TeamClient({ d, today, serverNow, rows, attn, workday = true }: 
           </div>
         )}
       </div>
+      {clk && <HrClockModal r={clk} serverNow={serverNow} onClose={() => setClk(null)} />}
     </main>
+  );
+}
+
+const fHM = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** HR clocks someone in (with where they're working) or out, at now or an earlier time today. */
+function HrClockModal({ r, serverNow, onClose }: { r: PulseRow; serverNow: number; onClose: () => void }) {
+  const modes: [Mode, string][] = r.type === 'remote' ? [['remote', 'Remote'], ['meeting', 'Meeting / Event']] : [['office', 'Office'], ['wfh', 'Home'], ['meeting', 'Meeting / Event']];
+  const [mode, setMode] = useState<Mode>(modes[0][0]);
+  const [time, setTime] = useState(() => fHM.format(new Date()));
+  const [note, setNote] = useState('');
+  const { run, pending } = useAction();
+  const inn = r.clock === 'in';
+  return (
+    <Modal title={`Clock ${inn ? 'in' : 'out'} ${r.name}`} onClose={onClose}>
+      <div className="form">
+        {inn && <label>Working from<select name="hc-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>{modes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
+        <label>Time (today)<input type="time" name="hc-time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        {inn && mode === 'meeting' && <label className="wide">Where and with whom?<input type="text" name="hc-note" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} /></label>}
+      </div>
+      <p className="note">{inn ? 'Late marks follow the usual rules for this time. ' : ''}{r.name} gets a notification, and the day shows it was done by HR.</p>
+      <div className="row end gap">
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" name="hc-save" disabled={pending} onClick={() => run(() => hrClock(r.id, inn ? 'in' : 'out', { mode, time, note }), onClose)}>Clock {inn ? 'in' : 'out'}</button>
+      </div>
+    </Modal>
   );
 }

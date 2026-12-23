@@ -7,6 +7,7 @@ import { addD, dow, fmtShort, hm2m, keyOf, m2label, minsOf, monday } from '@/lib
 import { deliver } from '@/lib/notify';
 import { shortName } from '@/lib/names';
 import { remindAtMin, reminderText } from '@/lib/tasks';
+import { isBirthday } from '@/lib/birthday';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,7 @@ export async function GET(req: NextRequest) {
   const now = await dbNow();
   const k = keyOf(now), m = minsOf(now), s = await getSettings();
   const taskSent = await taskReminders(k, m, s.reminders?.push !== false, s.reminders?.email !== false);
+  if (s.birthdays !== false && m >= 9 * 60) taskSent.push(...await birthdayNotes(k, s.reminders?.push !== false, s.reminders?.email !== false));
   if (!isWorkday(s, k) || k < s.goLive) return NextResponse.json({ skipped: 'not a working day', sent: taskSent });
 
   const ppl = await db.select().from(t.people).where(and(eq(t.people.status, 'active'), sql`${t.people.passwordHash} is not null`));
@@ -103,6 +105,31 @@ async function taskReminders(k: string, m: number, push: boolean, email: boolean
       const { title, body } = reminderText(x);
       await deliver({ id: r.personId, email: r.email }, title, body, '/home#sec-tasks', { push, email: email && !!x.meeting, tag: 'task-' + k + ':' + x.id });
       out.push(`${r.empNo}:task`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Birthdays (any day, from 9:00): wish the birthday person, and tell the rest of the team. Once per person per day.
+ * Uses only day and month of the date of birth.
+ */
+async function birthdayNotes(k: string, push: boolean, email: boolean) {
+  const out: string[] = [];
+  const ppl = await db.select({ id: t.people.id, empNo: t.people.empNo, fullName: t.people.fullName, email: t.people.email, dob: sql<string | null>`${t.hrRecords.personal}->>'dob'` })
+    .from(t.people).leftJoin(t.hrRecords, eq(t.hrRecords.personId, t.people.id))
+    .where(and(eq(t.people.status, 'active'), sql`${t.people.passwordHash} is not null`));
+  const bdays = ppl.filter((p) => isBirthday(p.dob, k));
+  for (const b of bdays) {
+    const name = shortName(b.fullName);
+    if ((await db.insert(t.reminderLog).values({ personId: b.id, date: k, kind: 'bday' }).onConflictDoNothing().returning()).length) {
+      await deliver(b, `Happy birthday, ${name}! 🎂`, 'Wishing you a wonderful year ahead, from everyone at Zetheta.', '/home', { push, email, tag: 'bday-' + k });
+      out.push(`${b.empNo}:bday`);
+    }
+    for (const p of ppl.filter((x) => x.id !== b.id)) {
+      if (!(await db.insert(t.reminderLog).values({ personId: p.id, date: k, kind: 'bday:' + b.id }).onConflictDoNothing().returning()).length) continue;
+      await deliver(p, `It’s ${name}’s birthday today 🎂`, `Wish ${name} a happy birthday!`, '/home', { push, email: false, tag: `bday-${k}-${b.id}` });
+      out.push(`${p.empNo}:bday:${b.empNo}`);
     }
   }
   return out;

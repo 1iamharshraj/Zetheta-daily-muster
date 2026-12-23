@@ -17,9 +17,9 @@ export type DayState = 'none' | 'in' | 'out' | 'leave';
 type Link_ = { h: string; l: string; i: IconName };
 type Group = { g: string; items: Link_[] };
 const groups = (hr: boolean): Group[] => [
-  { g: 'My space', items: [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'My attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/goals', l: 'Weekly goals', i: 'goal' }, { h: '/requests', l: 'Requests', i: 'chat' }] },
+  { g: 'My space', items: [{ h: '/home', l: 'Home', i: 'home' }, { h: '/attendance', l: 'My attendance', i: 'cal' }, { h: '/leave', l: 'Leave', i: 'leave' }, { h: '/goals', l: 'Weekly goals', i: 'goal' }, { h: '/requests', l: 'Requests', i: 'chat' }, { h: '/holidays', l: 'Holidays', i: 'star' }] },
   // Other people's attendance, sheets and reviews are for HR/superadmins only.
-  ...(hr ? [{ g: 'Team', items: [{ h: '/team', l: 'Team overview', i: 'pulse' as IconName }, { h: '/sheet', l: 'Attendance sheet', i: 'table' as IconName }, { h: '/reviews', l: 'Weekly reviews', i: 'goal' as IconName }] }] : []),
+  ...(hr ? [{ g: 'Team', items: [{ h: '/team', l: 'Team overview', i: 'pulse' as IconName }, { h: '/tasks', l: 'Team tasks', i: 'board' as IconName }, { h: '/sheet', l: 'Attendance sheet', i: 'table' as IconName }, { h: '/reviews', l: 'Weekly reviews', i: 'goal' as IconName }] }] : []),
   ...(hr ? [{ g: 'HR', items: [{ h: '/hr', l: 'HR desk', i: 'flag' as IconName }, { h: '/hr/records', l: 'Employee records', i: 'folder' as IconName }, { h: '/hr/compliance', l: 'Compliance', i: 'shield' as IconName }, { h: '/hr/settings', l: 'Settings', i: 'gear' as IconName }] }] : []),
   { g: 'More', items: [{ h: '/rules', l: 'Rules', i: 'book' }] },
 ];
