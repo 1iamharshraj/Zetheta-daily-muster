@@ -11,7 +11,20 @@ export function TaskExtras({ x, compact }: { x: TaskExtra; compact?: boolean }) 
       {!compact && (x.meeting || x.from) && <span className={'tslot' + (x.meeting ? ' meet' : '')}>{x.meeting ? 'Meeting' : 'Time'}{x.from ? ' · ' + slotLabel(x) : ''}</span>}
       {x.until && !compact && <span className="tslot">{untilLabel(x)}</span>}
       {link && <a className="tlink" href={link} target="_blank" rel="noopener noreferrer">{isMeet ? 'Join' : 'Open link'} ↗<small>{host}</small></a>}
-      {x.note && !compact && <span className="tnote">{x.note}</span>}
+      {x.note && !compact && <span className="tnote"><NoteText text={x.note} /></span>}
     </span>
   );
+}
+
+/** Note text with web addresses shown as short links ("docs.google.com ↗") instead of long raw URLs. */
+function NoteText({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
+  return <>{parts.map((p, i) => {
+    if (i % 2 === 0) return p;
+    const trail = p.match(/[.,;:!?)\]]+$/)?.[0] ?? '';
+    const href = safeLink(trail ? p.slice(0, -trail.length) : p);
+    if (!href) return p;
+    const u = new URL(href);
+    return <span key={i} className="nwrap"><a className="nlink" href={href} target="_blank" rel="noopener noreferrer" title={href}>{u.hostname.replace(/^www\./, '')}{u.pathname.length > 1 ? '/…' : ''} ↗</a>{trail}</span>;
+  })}</>;
 }
