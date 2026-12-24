@@ -9,11 +9,10 @@ type T = { id: string; text: string; metric: string | null; goal: number; cur: n
 /** HR sets a person's weekly targets right on their review card. */
 export function TargetEditor({ personId, name, w, targets, metrics }: { personId: number; name: string; w: string; targets: T[]; metrics: string[] }) {
   const [text, setText] = useState('');
-  const [metric, setMetric] = useState('');
   const [goal, setGoal] = useState(5);
   const [adding, setAdding] = useState(false);
   const { run, pending } = useAction();
-  const add = () => run(() => addTarget(personId, w, text, metric || null, goal), () => { setText(''); setGoal(5); setMetric(''); });
+  const add = () => run(() => addTarget(personId, w, text, null, goal), () => { setText(''); setGoal(5); });
   return (
     <div className="tedit">
       {targets.length ? targets.map((x) => {
@@ -29,8 +28,6 @@ export function TargetEditor({ personId, name, w, targets, metrics }: { personId
       {adding ? (
         <div className="form tform">
           <label className="wide">Target<input type="text" maxLength={160} value={text} placeholder="e.g. Book 5 employer demos" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} autoFocus /></label>
-          <label>Track using<select value={metric} onChange={(e) => setMetric(e.target.value)}>
-            <option value="">+ / − (manual)</option>{metrics.filter((m) => METRICS[m]).map((m) => <option key={m} value={m}>{METRICS[m]}</option>)}</select></label>
           <label>Goal<input type="number" min={1} value={goal} onChange={(e) => setGoal(+e.target.value)} /></label>
           <div className="row end gap wide"><button className="link" onClick={() => setAdding(false)}>Done</button><button className="btn primary sm" disabled={pending || !text.trim()} onClick={add}>Add target</button></div>
         </div>

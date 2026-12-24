@@ -3,7 +3,6 @@ import { requireHr } from '@/lib/auth';
 import { today as getToday, getSettings, loadDays, getPeople } from '@/lib/data';
 import { monthSummary } from '@/lib/rules';
 import { addMonth, dim, dow, fmtMonth, fmtShort, hmOf, kd, monthOf, num } from '@/lib/time';
-import { METRICS } from '@/lib/constants';
 import { shortName } from '@/lib/names';
 import { Topbar, AutoRefresh } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
@@ -39,9 +38,6 @@ export default async function SheetPage({ searchParams }: { searchParams: Promis
     ['Tasks done', (x) => (x.ms.tAll ? Math.round((100 * x.ms.tDone) / x.ms.tAll) + '%' : '—')],
     ['Summaries in', (x) => (x.ms.worked ? Math.round((100 * x.ms.eodDone) / x.ms.worked) + '%' : '—')],
   ];
-  const used = new Set<string>();
-  data.forEach((x) => x.p.metrics.forEach((m) => used.add(m)));
-  const mk = Object.keys(METRICS).filter((m) => used.has(m));
 
   return (
     <>
@@ -92,19 +88,6 @@ export default async function SheetPage({ searchParams }: { searchParams: Promis
             <tr key={l}><td className="nm">{l}</td>{data.map((x) => { const v = f(x); return <td key={x.p.id} className={c && v && v !== '0' && v !== '0.0' ? c : ''}>{v}</td>; })}</tr>
           ))}</tfoot>
         </table></div>
-        {mk.length > 0 && (
-          <section className="card"><div className="sec-h"><h3>Outreach &amp; output · {fmtMonth(ym)}</h3><span className="count">from daily numbers</span></div>
-            <div className="tbl" style={{ border: 0 }}><table>
-              <thead><tr><th className="nm">Name</th>{mk.map((m) => <th key={m}>{METRICS[m]}</th>)}</tr></thead>
-              <tbody>
-                {data.filter((x) => x.p.metrics.length).map((x) => (
-                  <tr key={x.p.id}><td className="nm">{x.name}</td>{mk.map((m) => <td key={m} className="sum">{x.p.metrics.includes(m) ? x.ms.metrics[m] || 0 : <span className="muted">·</span>}</td>)}</tr>
-                ))}
-                <tr><td className="nm"><b>Team total</b></td>{mk.map((m) => <td key={m} className="sum">{data.reduce((a, x) => a + (x.ms.metrics[m] || 0), 0)}</td>)}</tr>
-              </tbody>
-            </table></div>
-          </section>
-        )}
       </main>
     </>
   );

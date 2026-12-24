@@ -55,7 +55,7 @@ export default async function RulesPage() {
             <li>Changes to past days need a reason. HR reviews each one and can reject it, which restores what was there before.</li>
           </ul></div>
           <div><h3>6. Weekly targets</h3><ul>
-            <li>HR sets your 3–5 targets for each week. Targets linked to daily numbers update themselves; update the others as you go.</li>
+            <li>HR sets your 3–5 targets for each week. Update your progress as you go.</li>
             <li>Write a short self-review on Friday. HR reviews each week and leaves feedback you can see.</li>
             <li>Need something from a colleague? Send a request from the Requests page. Accept or decline requests sent to you promptly; accepted ones join your task list.</li>
             <li>Your attendance, tasks and goals are visible only to you and HR.</li>

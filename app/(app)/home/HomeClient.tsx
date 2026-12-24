@@ -16,8 +16,8 @@ import type { Festival } from '@/lib/festival';
 import { EditBtn, PrioChip, PrioSelect, SortSelect, TaskEditModal, useTaskSort } from '@/components/TaskEdit';
 import { DEFAULT_PRIORITY, sortTasks } from '@/lib/tasks';
 import type { Priority } from '@/lib/db/schema';
-import { clockIn, clockOut, saveSummary, addTask, editTask, setTaskStatus, deleteTask, carryOver, setMetric, setBlocker, resolveBlocker } from '@/app/actions/day';
-import { METRICS, TSTAT, modeLabel } from '@/lib/constants';
+import { clockIn, clockOut, saveSummary, addTask, editTask, setTaskStatus, deleteTask, carryOver, setBlocker, resolveBlocker } from '@/app/actions/day';
+import { TSTAT, modeLabel } from '@/lib/constants';
 import { fmtLong, fmtShort, hm2m, hrs, kd, m2label, minsOf, num, tLabel, TZ } from '@/lib/time';
 import type { Settings } from '@/lib/settings';
 import type { Mode, Task, TaskStatus } from '@/lib/db/schema';
@@ -137,7 +137,6 @@ export function HomeClient({ d }: { d: D }) {
           </div>
           <div className="a-main">
             {!fullLeave && <TasksCard d={d} nowM={nowM} />}
-            {!fullLeave && <NumbersCard d={d} />}
             <GoalsMini d={d} />
           </div>
           <div className="a-side">
@@ -306,34 +305,6 @@ function TasksCard({ d, nowM }: { d: D; nowM: number }) {
       {d.carry.count > 0 && !plan.some((x) => x.carried) && (
         <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => run(carryOver)}>+ Bring {d.carry.count} open task{d.carry.count > 1 ? 's' : ''} from {fmtShort(d.carry.from!)}</button>
       )}
-    </section>
-  );
-}
-
-function NumbersCard({ d }: { d: D }) {
-  const ms = d.metrics.filter((m) => METRICS[m]);
-  const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(ms.map((m) => [m, +(d.rec?.metrics?.[m] || 0)])));
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const { run } = useAction();
-  if (!ms.length) return null;
-  const set = (m: string, v: number) => {
-    const n = Math.max(0, Math.floor(v || 0));
-    setVals((o) => ({ ...o, [m]: n }));
-    clearTimeout(timers.current[m]);
-    timers.current[m] = setTimeout(() => run(() => setMetric(m, n)), 450);
-  };
-  return (
-    <section className="card" id="sec-numbers">
-      <div className="sec-h"><h3>Today’s numbers</h3><span className="count">tap + as you go</span></div>
-      <div className="steppers">{ms.map((m) => (
-        <div className="stepper" key={m}><span className="lbl">{METRICS[m]}</span>
-          <div className="ctl">
-            <button className="btn sq" onClick={() => set(m, vals[m] - 1)} aria-label={`Decrease ${METRICS[m]}`}>−</button>
-            <input type="number" min={0} inputMode="numeric" value={vals[m]} onChange={(e) => set(m, +e.target.value)} aria-label={METRICS[m]} />
-            <button className="btn sq" onClick={() => set(m, vals[m] + 1)} aria-label={`Increase ${METRICS[m]}`}>+</button>
-          </div>
-        </div>
-      ))}</div>
     </section>
   );
 }

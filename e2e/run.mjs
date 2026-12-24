@@ -273,10 +273,7 @@ await step('day', async () => {
   ok('Progress shows "x of y completed"', /1 of 4 completed/.test(await P.textContent('#sec-tasks')));
   await P.click('.trow:not(.th) >> nth=3 >> button.x'); await P.waitForTimeout(800);
   ok('Task can be removed', (await P.locator('.trow:not(.th)').count()) === 3);
-  const inc = P.locator('#sec-numbers button[aria-label^="Increase"]').first();
-  await inc.click(); await inc.click(); await inc.click(); await P.waitForTimeout(1500);
-  await P.reload(); await P.waitForLoadState('networkidle');
-  ok('Daily numbers persist after reload', (await P.locator('#sec-numbers input').first().inputValue()) === '3');
+  ok('Home has no daily numbers card', (await P.locator('#sec-numbers').count()) === 0);
   await P.click('button:has-text("Stuck on something?")'); await P.fill('.sheet textarea', 'Waiting for the student list from Shama'); await P.click('.sheet button:has-text("Flag it")');
   ok('Blocker can be flagged', /Blocker flagged/.test(await toast(P)));
   await P.waitForSelector('.blocker'); ok('Blocker card shows the text', /student list/.test(await P.textContent('.blocker')));
@@ -374,8 +371,8 @@ await step('goals', async () => {
   const card = hq.locator('.pc', { hasText: 'Puneet' });
   await card.locator('button:has-text("+ Set a target")').click();
   await card.locator('.tform input[type=text]').fill('Run 2 webinars'); await card.locator('.tform input[type=number]').fill('2'); await card.locator('.tform button:has-text("Add target")').click(); await hq.waitForTimeout(900);
-  await card.locator('.tform input[type=text]').fill('Send 60 LinkedIn messages'); await card.locator('.tform select').selectOption('messages'); await card.locator('.tform input[type=number]').fill('60'); await card.locator('.tform button:has-text("Add target")').click(); await hq.waitForTimeout(900);
-  ok('HR sets a person’s weekly targets on Weekly reviews', /Run 2 webinars/.test(await card.textContent()) && /Auto · LinkedIn/.test(await card.textContent()));
+  await card.locator('.tform input[type=text]').fill('Send 60 LinkedIn messages'); await card.locator('.tform input[type=number]').fill('60'); await card.locator('.tform button:has-text("Add target")').click(); await hq.waitForTimeout(900);
+  ok('HR sets a person’s weekly targets on Weekly reviews', /Run 2 webinars/.test(await card.textContent()) && /60 LinkedIn/.test(await card.textContent()) && (await card.locator('.tform select').count()) === 0);
   await hq.click('main a:has-text("Next")'); await hq.waitForURL(/\?w=/, { timeout: 10000 }).catch(() => {});
   ok('HR can plan next week’s targets', (await hq.locator('.pc button:has-text("+ Set a target")').count()) > 0);
   await go(P, '/goals');
@@ -384,7 +381,7 @@ await step('goals', async () => {
   ok('Employee can’t remove a target', (await t.locator('button.x').count()) === 0);
   await t.locator('button[aria-label=Increase]').click(); await P.waitForTimeout(700); await t.locator('button[aria-label=Increase]').click(); await P.waitForTimeout(700); await t.locator('button[aria-label=Decrease]').click(); await P.waitForTimeout(900);
   ok('Employee updates progress on a manual target', /1\/2/.test(await t.textContent()));
-  ok('Auto target follows daily numbers', /\d+\/60/.test(await P.locator('.target', { hasText: '60 LinkedIn' }).textContent()));
+  ok('Every target is updated with + / − (no auto targets)', /0\/60/.test(await P.locator('.target', { hasText: '60 LinkedIn' }).textContent()));
   await P.fill('main textarea', 'Good week for outreach; need the student list earlier.'); await P.click('button:has-text("Save review")');
   ok('Self-review saves', /Review saved/.test(await toast(P)));
   await go(hq, '/reviews');
@@ -696,8 +693,6 @@ await step('hr-settings', async () => {
   await r.fill('input[name=email]', 'tanvi@example.com'); await r.fill('input[name=name]', 'Tanvi Desai'); await r.fill('input[name=password]', 'tanvi-pass-1'); await r.click('button.btn.primary.xl');
   await r.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 }).catch(() => {});
   ok('Person added by HR links automatically on first sign-in (no pending)', r.url().endsWith('/home'), r.url());
-  await r.waitForSelector('#sec-numbers .stepper', { timeout: 10000 }).catch(() => {});
-  ok('Daily numbers picked from role (College Marketing → sales metrics)', (await r.locator('#sec-numbers .stepper').count()) === 5);
   // pending registration from section 1: approve
   await go(H, '/hr/settings');
   const pend = H.locator('#pending li', { hasText: 'Meera' });

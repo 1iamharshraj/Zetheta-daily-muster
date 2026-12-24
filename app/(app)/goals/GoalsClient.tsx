@@ -14,7 +14,6 @@ export function GoalsClient({ w, thisWeek, type, metrics, s, targets, pct, selfR
   senior: { status: SeniorStatus | null; comment: string };
   wk: { office: number; worked: number; hours: number; metrics: Record<string, number> };
 }) {
-  const ms = metrics.filter((m) => METRICS[m]);
   const [rev, setRev] = useState(selfReview);
   const { run, pending } = useAction();
   return (
@@ -61,7 +60,6 @@ export function GoalsClient({ w, thisWeek, type, metrics, s, targets, pct, selfR
             <dl className="stats">
               {type === 'hybrid' ? <div><dt>Office days</dt><dd>{wk.office}/{s.officeDaysPerWeek}</dd></div> : <div><dt>Days worked</dt><dd>{wk.worked}</dd></div>}
               <div><dt>Hours</dt><dd>{Math.round(wk.hours)}/{s.weeklyHours}</dd></div>
-              {ms.map((m) => <div key={m}><dt>{METRICS[m]}</dt><dd>{wk.metrics[m] || 0}</dd></div>)}
             </dl>
           </section>
           <section className="card">

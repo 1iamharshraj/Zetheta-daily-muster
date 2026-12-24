@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Avatar, Chip, Modal, useAction } from '@/components/ui';
 import { saveSettings, saveLeaveTypes, addPerson, updatePerson, approvePending, linkPending, removePending, resetPassword, resetTotp, unlinkAccount } from '@/app/actions/settings';
-import { METRICS, WORKTYPE } from '@/lib/constants';
+import { WORKTYPE } from '@/lib/constants';
 import type { Settings } from '@/lib/settings';
 import { LWP, type LeaveType } from '@/lib/leave';
 import type { WorkType } from '@/lib/db/schema';
@@ -122,9 +122,6 @@ function RosterRow({ p, meId, superadmin }: { p: P; meId: number; superadmin: bo
       </span>
       {open && (
         <div className="mets">
-          {Object.keys(METRICS).map((m) => (
-            <label key={m}><input type="checkbox" checked={v.metrics.includes(m)} onChange={(e) => set('metrics', e.target.checked ? [...v.metrics, m] : v.metrics.filter((x) => x !== m))} />{METRICS[m]}</label>
-          ))}
           <label style={{ fontWeight: 600 }} title={superadmin ? '' : 'Only a superadmin can change this.'}><input type="checkbox" checked={v.isHr || v.isSuperadmin} disabled={!superadmin || p.id === meId || v.isSuperadmin} onChange={(e) => set('isHr', e.target.checked)} />HR access</label>
           <label style={{ fontWeight: 600 }} title={superadmin ? 'Superadmins manage who has HR access.' : 'Only a superadmin can change this.'}><input type="checkbox" checked={v.isSuperadmin} disabled={!superadmin || p.id === meId} onChange={(e) => setV((o) => ({ ...o, isSuperadmin: e.target.checked, isHr: e.target.checked || o.isHr }))} />Superadmin</label>
         </div>
@@ -139,7 +136,7 @@ export function Roster({ people, meId, superadmin }: { people: P[]; meId: number
   const { run, pending } = useAction();
   return (
     <section className="card"><div className="sec-h"><h3>Team</h3><span className="count">{people.filter((p) => p.active).length} active</span></div>
-      <p className="note">Add everyone here with their email so they can create a password and get linked automatically. Use “More” to pick the daily numbers each person reports{superadmin ? ' and to give HR or superadmin access' : ''}. Untick “Active” for people who leave; their history stays.</p>
+      <p className="note">Add everyone here with their email so they can create a password and get linked automatically. {superadmin ? 'Use “More” to give HR or superadmin access. ' : ''}Untick “Active” for people who leave; their history stays.</p>
       <div className="rost">{people.map((p) => <RosterRow key={p.id + JSON.stringify(p)} p={p} meId={meId} superadmin={superadmin} />)}</div>
       <div className="row between wrap gap"><button className="btn" onClick={() => setAdd(true)}>Add person</button></div>
       {add && (
@@ -151,7 +148,7 @@ export function Roster({ people, meId, superadmin }: { people: P[]; meId: number
               {(Object.keys(WORKTYPE) as WorkType[]).map((k) => <option key={k} value={k}>{WORKTYPE[k]}</option>)}</select></label>
             <label className="wide">Email (they sign in with this)<input type="email" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} placeholder="name@zetheta.com or name@gmail.com" /></label>
           </div>
-          <p className="note">They get the next employee code automatically. Daily numbers are picked from the role; change them with “More”.</p>
+          <p className="note">They get the next employee code automatically.</p>
           <div className="row end gap"><button className="btn" onClick={() => setAdd(false)}>Cancel</button>
             <button className="btn primary" disabled={pending} onClick={() => run(() => addPerson(n), () => { setAdd(false); setN({ fullName: '', role: '', email: '', type: 'hybrid' }); })}>Add person</button></div>
         </Modal>
