@@ -249,8 +249,10 @@ sec('2. Employee day: clock, tasks, numbers, blocker');
 let P; // Puneet
 await step('day', async () => {
   // put an unfinished task on Puneet's last working day so carry-over can be tested
-  const last = await one("select date::text d from day_logs where person_id=$1 and date < $2 and jsonb_array_length(plan)>0 order by date desc limit 1", [ids.Puneet, istToday]);
+  // The day before that has no clock-in and only a finished task (like a Saturday note); carry-over must look past it.
+  const [gap, last] = await q("select date::text d, check_in_at, check_out_at, plan from day_logs where person_id=$1 and date < $2 and jsonb_array_length(plan)>0 order by date desc limit 2", [ids.Puneet, istToday]);
   await q("update day_logs set plan='[{\"id\":\"c1\",\"text\":\"Follow up with HDFC TPO\",\"status\":\"doing\"},{\"id\":\"c2\",\"text\":\"Old finished task\",\"status\":\"done\"}]' where person_id=$1 and date=$2", [ids.Puneet, last.d]);
+  await q("update day_logs set check_in_at=null, check_out_at=null, plan='[{\"id\":\"g1\",\"text\":\"Weekend note\",\"status\":\"done\"}]' where person_id=$1 and date=$2", [ids.Puneet, gap.d]);
   P = await login('puneet@example.com'); await closeGuide(P);
   ok('Home greets by first name with code · role', /Puneet/.test(await P.textContent('.hello h2')) && /ZET-\d+/.test(await P.textContent('.hello .hrole')));
   ok('Quick actions show 4 tiles', (await P.locator('.quick .qa').count()) === 4);
@@ -264,6 +266,8 @@ await step('day', async () => {
   ok(sunday ? 'Weekend check-in shows On time (no late marks on non-working days)' : 'Late chip shown', /On time|Late/.test(await P.textContent('.clock')));
   ok('Unfinished task carried over automatically at clock-in', /Follow up with HDFC TPO/.test(await P.textContent('#sec-tasks')) && /carried over/.test(await P.textContent('#sec-tasks')));
   ok('Finished tasks are not carried', !/Old finished task/.test(await P.textContent('#sec-tasks')));
+  ok('Carry-over looks past a day with no clock-in to the last day worked', /Follow up with HDFC TPO/.test(await P.textContent('#sec-tasks')) && !/Weekend note/.test(await P.textContent('#sec-tasks')));
+  await q('update day_logs set check_in_at=$3, check_out_at=$4, plan=$5::jsonb where person_id=$1 and date=$2', [ids.Puneet, gap.d, gap.check_in_at, gap.check_out_at, JSON.stringify(gap.plan)]);
   for (const t of ['Post 3 LinkedIn updates', 'Message 20 students', 'Call TPO at NMIMS']) { await P.fill('#newtask', t); await P.keyboard.press('Enter'); await P.waitForTimeout(700); }
   await P.waitForFunction(() => document.querySelectorAll('.trow:not(.th)').length >= 4);
   ok('Tasks are added with Enter', (await P.locator('.trow:not(.th)').count()) === 4);

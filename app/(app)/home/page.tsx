@@ -64,7 +64,7 @@ export default async function HomePage() {
           spot: rec.spot ?? null, lateStatus: rec.lateStatus ?? null, lateMins: rec.lateMins ?? null, lateExcused: !!rec.lateExcused,
         } : null,
         leave: lv ? { half: lv.half, status: lv.status, planned: lv.source === 'hr' || keyOf(lv.appliedAt) < today } : null,
-        carry: { from: carry.from, count: carry.items.length },
+        carry: { from: carry.from, count: carry.items.filter((x) => !(rec?.plan || []).some((y) => y.text.trim().toLowerCase() === x.text.trim().toLowerCase())).length },
         goals: {
           pct: tPct(targets, wk), comment: week?.seniorComment || '',
           items: targets.slice(0, 4).map((x) => ({ text: x.text, done: tDone(x, wk), goal: Math.max(1, +x.goal || 1) })),

@@ -39,12 +39,29 @@ export async function liveLeaveOn(personId: number, date: string) {
 }
 
 /** HOME-6: open tasks from the most recent earlier day that had a plan. */
+/**
+ * Open tasks to bring into `before`. Looks back to the last day the person actually worked (clocked in),
+ * and also picks up open tasks from any later days without a clock-in (a weekend note, a task HR assigned
+ * on a leave day). Without this, one finished task on a Saturday hid Friday's whole open list.
+ */
 export async function carryCandidates(personId: number, before: string) {
-  const r = await db.select({ date: t.dayLogs.date, plan: t.dayLogs.plan }).from(t.dayLogs)
-    .where(and(eq(t.dayLogs.personId, personId), lt(t.dayLogs.date, before), sql`jsonb_array_length(${t.dayLogs.plan}) > 0`))
-    .orderBy(desc(t.dayLogs.date)).limit(1);
-  if (!r[0]) return { from: null as string | null, items: [] as Task[] };
-  return { from: r[0].date, items: r[0].plan.filter((x) => x.status !== 'done') };
+  const r = await db.select({ date: t.dayLogs.date, plan: t.dayLogs.plan, checkInAt: t.dayLogs.checkInAt }).from(t.dayLogs)
+    .where(and(eq(t.dayLogs.personId, personId), lt(t.dayLogs.date, before),
+      sql`(jsonb_array_length(${t.dayLogs.plan}) > 0 or ${t.dayLogs.checkInAt} is not null)`))
+    .orderBy(desc(t.dayLogs.date)).limit(31);
+  const days: typeof r = [];
+  for (const d of r) { days.push(d); if (d.checkInAt) break; }
+  if (!days.some((d) => d.checkInAt)) days.splice(1); // never clocked in: just the latest day, as before
+  const withPlan = days.filter((d) => d.plan.length);
+  if (!withPlan.length) return { from: null as string | null, items: [] as Task[] };
+  const seen = new Set<string>(), items: Task[] = [];
+  for (const d of withPlan) for (const x of d.plan) { // newest day first, so its copy of a task wins
+    const key = x.text.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (x.status !== 'done') items.push(x);
+  }
+  return { from: withPlan[withPlan.length - 1].date as string | null, items };
 }
 
 /** Snapshot of the columns a past-day edit may change, so HR can reject (revert) it. */

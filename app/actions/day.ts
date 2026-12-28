@@ -124,11 +124,13 @@ export async function deleteTask(id: string): Promise<R> {
 export async function carryOver(): Promise<R> {
   const { me, today } = await ctx();
   const cf = await carryCandidates(me.id, today);
-  if (!cf.items.length) return { error: 'Nothing to carry over.' };
-  const moved = cf.items.map(carryTask);
+  const have = new Set(((await getDay(me.id, today))?.plan || []).map((x) => x.text.trim().toLowerCase()));
+  const items = cf.items.filter((x) => !have.has(x.text.trim().toLowerCase()));
+  if (!items.length) return { error: 'Nothing to carry over.' };
+  const moved = items.map(carryTask);
   await editPlan((p) => [...p, ...moved]);
   await relinkRequests(today, moved);
-  return { ok: `Brought ${cf.items.length} open task${cf.items.length > 1 ? 's' : ''} from ${fmtShort(cf.from!)}.` };
+  return { ok: `Brought ${items.length} open task${items.length > 1 ? 's' : ''} from ${fmtShort(cf.from!)}.` };
 }
 
 /* ---------- numbers & blocker ---------- */
