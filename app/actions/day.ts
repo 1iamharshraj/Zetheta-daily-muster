@@ -16,7 +16,7 @@ import { shortName } from '@/lib/names';
 
 type R = { ok?: string; error?: string };
 const WORK: Mode[] = ['office', 'wfh', 'remote', 'meeting'];
-const modesFor = (type: string): Mode[] => (type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting']);
+const modesFor = (type: string): Mode[] => (type === 'remote' ? ['remote', 'office', 'meeting'] : ['office', 'wfh', 'meeting']);
 
 async function ctx() {
   const me = await actionUser();

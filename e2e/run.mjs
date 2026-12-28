@@ -257,9 +257,11 @@ await step('day', async () => {
   ok('Home greets by first name with code · role', /Puneet/.test(await P.textContent('.hello h2')) && /ZET-\d+/.test(await P.textContent('.hello .hrole')));
   ok('Quick actions show 4 tiles', (await P.locator('.quick .qa').count()) === 4);
   ok('Topbar CTA is Clock in', (await P.locator('.topbar button:has-text("Clock in")').count()) === 1);
-  await P.click('.modes button:has-text("Meeting / Event")'); await P.click('.clock button.btn.primary.xl');
+  await P.click('.clock button.btn.primary.xl'); await P.waitForSelector('.sheet .pickmode');
+  ok('Clock in asks where you are working, with nothing picked yet', /Where are you working today/.test(await P.textContent('.sheet')) && (await P.locator('.sheet button[name=pick-mode]').count()) === 3 && (await P.locator('.sheet .pm.on').count()) === 0);
+  await P.click('.sheet button[name=pick-mode][data-mode=meeting]'); await P.click('.sheet button[name=meeting-go]');
   ok('Meeting/Event needs a note', /Say where/.test(await toast(P)));
-  await P.click('.modes button:has-text("Office")'); await P.click('.clock button.btn.primary.xl');
+  await P.click('.sheet button[name=pick-mode][data-mode=office]');
   const t1 = await toast(P); ok('Clock in (server time) works', /Clocked in at/.test(t1), t1);
   await P.waitForSelector('.clock.on');
   ok('Clocked-in card shows mode, timer and In-at chip', /Clocked in · Office/.test(await P.textContent('.clock .eyebrow')) && /In at/.test(await P.textContent('.clock')));
@@ -496,7 +498,7 @@ await step('hr-desk', async () => {
 sec('9. HR: team controls, reviews, records, registers');
 await step('hr-team', async () => {
   // a fresh office check-in today for spot check
-  const a = await login('khushi@example.com'); await closeGuide(a); await a.click('.modes button:has-text("Office")'); await a.click('.clock button.btn.primary.xl'); await toast(a);
+  const a = await login('khushi@example.com'); await closeGuide(a); await a.click('.clock button.btn.primary.xl'); await a.click('.sheet button[name=pick-mode][data-mode=office]'); await toast(a);
   await go(H, '/team');
   const row = H.locator('.pulse li', { hasText: 'Khushi' });
   ok('HR sees spot-check buttons on office check-ins', (await row.locator('.spot:has-text("Spot check")').count()) === 1);
@@ -774,7 +776,7 @@ await step('cron', async () => {
   const s1 = { ...s0, workdays: [0, 1, 2, 3, 4, 5, 6], goLive: addD(istToday, -30), officeStart: hm(Math.max(0, nowM - 120)), graceMin: 0, planBy: hm(Math.max(0, nowM - 60)), eodBy: hm(Math.max(0, nowM - 30)) };
   await q("update app_config set value=$1 where key='settings'", [s1]);
   await q("delete from reminder_log");
-  const P2 = await login('vritee@example.com'); await closeGuide(P2); await P2.click('.clock button.btn.primary.xl'); await toast(P2); // checked in, no tasks, not out
+  const P2 = await login('vritee@example.com'); await closeGuide(P2); await P2.click('.clock button.btn.primary.xl'); await P2.click('.sheet button[name=pick-mode][data-mode=office]'); await toast(P2); // checked in, no tasks, not out
   let r = await (await fetch(U + '/api/cron/reminders', { headers: { authorization: 'Bearer ' + CRON } })).json();
   ok('Cron sends check-in reminders to people not clocked in', r.sent?.some((x) => x.endsWith(':checkin')), (r.sent || []).length + ' sent');
   ok('Cron sends "add tasks" and "clock out" reminders', r.sent?.some((x) => x.endsWith(':plan')) && r.sent?.some((x) => x.endsWith(':eod')), JSON.stringify(r).slice(0, 200));

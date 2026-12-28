@@ -84,9 +84,9 @@ export function HomeClient({ d }: { d: D }) {
   const fun = s.memes !== false;
   // On your birthday the greeting is the only pop-up.
   useClockInMeme(fun && !d.bday.mine, today, s.officeStart, +s.graceMin, rec?.checkInAt ? rec : null, d.awayDays);
-  const modes: Mode[] = d.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
-  const [mode, setMode] = useState<Mode>(rec?.intent && modes.includes(rec.intent) ? rec.intent : modes[0]);
+  const modes: Mode[] = d.type === 'remote' ? ['remote', 'office', 'meeting'] : ['office', 'wfh', 'meeting'];
   const [note, setNote] = useState(rec?.meetingNote || '');
+  const [ask, setAsk] = useState(false); // "Where are you working today?" pop-up
   const [wrap, setWrap] = useState(false);
   const [leave, setLeave] = useState(false);
   const [blk, setBlk] = useState(false);
@@ -95,9 +95,11 @@ export function HomeClient({ d }: { d: D }) {
   const nowM = minsOf(now), hr = Math.floor(nowM / 60);
   const hi = d.bday.mine ? 'Happy birthday' : d.fest ? d.fest.greet : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
 
-  const doClockIn = () => {
+  // Clock in always asks where you are (nothing pre-picked), so nobody lands on Office or Remote by mistake.
+  const doClockIn = () => setAsk(true);
+  const clockInAs = (mode: Mode) => {
     if (mode === 'meeting' && !note.trim()) { noteRef.current?.focus(); toast('Say where the meeting or event is, then tap Clock in.'); return; }
-    run(() => clockIn(mode, note), () => setTimeout(() => { document.getElementById('sec-tasks')?.scrollIntoView({ block: 'start' }); document.getElementById('newtask')?.focus({ preventScroll: true }); }, 350));
+    run(() => clockIn(mode, note), () => setTimeout(() => { document.getElementById('sec-tasks')?.scrollIntoView({ block: 'start' }); document.getElementById('newtask')?.focus({ preventScroll: true }); setAsk(false); }, 350));
   };
 
   let cta: React.ReactNode = null;
@@ -133,7 +135,7 @@ export function HomeClient({ d }: { d: D }) {
         </div>
         <div className="home">
           <div className="a-clock">
-            <ClockCard d={d} now={now} mode={mode} setMode={setMode} modes={modes} note={note} setNote={setNote} noteRef={noteRef} onClockIn={doClockIn} onWrap={() => setWrap(true)} pending={pending} />
+            <ClockCard d={d} now={now} onClockIn={doClockIn} onWrap={() => setWrap(true)} pending={pending} />
           </div>
           <div className="a-main">
             {!fullLeave && <TasksCard d={d} nowM={nowM} />}
@@ -171,6 +173,7 @@ export function HomeClient({ d }: { d: D }) {
         </div>
         {fun && <MemeHost />}
       </main>
+      {ask && <ClockInModal d={d} now={now} modes={modes} note={note} setNote={setNote} noteRef={noteRef} pending={pending} onPick={clockInAs} onClose={() => setAsk(false)} />}
       {wrap && <WrapModal d={d} onClose={() => setWrap(false)} />}
       {leave && <LeaveModal s={s} today={today} onClose={() => setLeave(false)} goToLeave />}
       {blk && <BlockerModal initial={rec?.blocker && !rec.blocker.resolved ? rec.blocker.text : ''} onClose={() => setBlk(false)} />}
@@ -190,9 +193,44 @@ function lateChip(d: D) {
 }
 const spotChip = (sp: string | null) => (sp === 'yes' ? <Chip c="ok">Spot check: in office</Chip> : sp === 'no' ? <Chip c="bad">Spot check: not in office</Chip> : null);
 
-function ClockCard({ d, now, mode, setMode, modes, note, setNote, noteRef, onClockIn, onWrap, pending }: {
-  d: D; now: Date; mode: Mode; setMode: (m: Mode) => void; modes: Mode[]; note: string; setNote: (v: string) => void;
-  noteRef: React.RefObject<HTMLInputElement | null>; onClockIn: () => void; onWrap: () => void; pending: boolean;
+const MODE_PICK: Record<Mode, { l: string; sub: string; ic: string }> = {
+  office: { l: 'Office', sub: 'I’m at the office', ic: '🏢' },
+  remote: { l: 'Remote', sub: 'Working remotely today', ic: '🌐' },
+  wfh: { l: 'Work from home', sub: 'Working from home today', ic: '🏠' },
+  meeting: { l: 'Meeting / Event', sub: 'Out at a meeting, demo or event', ic: '🤝' },
+};
+
+function ClockInModal({ d, now, modes, note, setNote, noteRef, pending, onPick, onClose }: {
+  d: D; now: Date; modes: Mode[]; note: string; setNote: (v: string) => void; noteRef: React.RefObject<HTMLInputElement | null>;
+  pending: boolean; onPick: (m: Mode) => void; onClose: () => void;
+}) {
+  const [meet, setMeet] = useState(false);
+  const st = hm2m(d.s.officeStart), ge = st + +d.s.graceMin, m = minsOf(now);
+  return (
+    <Modal title="Where are you working today?" onClose={onClose}>
+      <div className="pickmode" role="group" aria-label="Where are you working today?">
+        {modes.map((x) => (
+          <button key={x} type="button" name="pick-mode" data-mode={x} className={'pm' + (meet && x === 'meeting' ? ' on' : '')} disabled={pending}
+            onClick={() => { if (x === 'meeting') { setMeet(true); setTimeout(() => noteRef.current?.focus(), 30); } else onPick(x); }}>
+            <span className="pm-ic" aria-hidden>{MODE_PICK[x].ic}</span><b>{MODE_PICK[x].l}</b><small>{MODE_PICK[x].sub}</small>
+          </button>
+        ))}
+      </div>
+      {meet && (
+        <div className="pm-meet">
+          <input ref={noteRef} type="text" name="meeting-note" maxLength={120} placeholder="Where and with whom? e.g. Demo at KJSIM with the TPO" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onPick('meeting')} />
+          <button className="btn primary" name="meeting-go" disabled={pending} onClick={() => onPick('meeting')}>{pending ? 'Clocking in…' : 'Clock in · Meeting'}</button>
+        </div>
+      )}
+      <p className={'cl-hint' + (d.type !== 'part' && m > ge ? ' late' : '')}>
+        {d.type === 'part' ? 'Part-time: clock in on the days you work.' : m <= ge ? `On time if you clock in before ${m2label(ge)}. No late mark for meetings and events.` : `Clocking in now counts as late (+${m - st} min), except for meetings and events.`}
+      </p>
+    </Modal>
+  );
+}
+
+function ClockCard({ d, now, onClockIn, onWrap, pending }: {
+  d: D; now: Date; onClockIn: () => void; onWrap: () => void; pending: boolean;
 }) {
   const { s, rec } = d;
   const st = hm2m(s.officeStart), ge = st + +s.graceMin, eb = hm2m(s.eodBy);
@@ -210,19 +248,13 @@ function ClockCard({ d, now, mode, setMode, modes, note, setNote, noteRef, onClo
     );
   }
   if (!rec?.checkInAt) {
-    const lbl: Record<Mode, string> = { office: 'Office', wfh: 'Home', remote: 'Remote', meeting: 'Meeting / Event' };
     const m = minsOf(now);
     return (
       <section className="card clock" id="sec-checkin">
         <div className="eyebrow">Work hours · {m2label(st)} – {m2label(eb)}</div>
         <div className="bigclock">{fTS.format(now).toUpperCase()}</div>
-        <div className="modes" role="radiogroup" aria-label="Where are you working today?">
-          {modes.map((x) => <button key={x} type="button" role="radio" aria-checked={x === mode} className={'mode ' + (x === mode ? 'on' : '')} onClick={() => { setMode(x); if (x === 'meeting') setTimeout(() => noteRef.current?.focus(), 30); }}>{lbl[x]}</button>)}
-        </div>
-        {mode === 'meeting' && <input ref={noteRef} type="text" maxLength={120} placeholder="Where and with whom? e.g. Demo at KJSIM with the TPO" value={note} onChange={(e) => setNote(e.target.value)} />}
         <button className="btn primary xl" onClick={onClockIn} disabled={pending}><Icon n="clock" /> {pending ? 'Clocking in…' : 'Clock in'}</button>
         {d.type === 'part' ? <p className="cl-hint">Part-time: clock in on the days you work.</p>
-          : mode === 'meeting' ? <p className="cl-hint">No late mark for meetings and events.</p>
           : <p className={'cl-hint' + (m > ge ? ' late' : '')}>{m <= ge ? `On time if you clock in before ${m2label(ge)}` : `Clocking in now counts as late (+${m - st} min)`}</p>}
       </section>
     );
