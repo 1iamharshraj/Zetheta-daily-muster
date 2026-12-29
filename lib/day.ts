@@ -59,9 +59,19 @@ export async function carryCandidates(personId: number, before: string) {
     const key = x.text.trim().toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    if (x.status !== 'done') items.push(x);
+    if (x.status !== 'done' && carries(x)) items.push(x);
   }
   return { from: withPlan[withPlan.length - 1].date as string | null, items };
+}
+
+/** Meetings, timed slots and repeating tasks belong to their own day; only plain work (or a From–To task) moves on. */
+export const carries = (x: Task) => !x.series && (!!x.until || (!x.meeting && !x.from));
+
+/** Today's list plus carried-over tasks, unless they were already brought in. Skips anything already on the list. */
+export function withCarry(plan: Task[], items: Task[]): Task[] {
+  if (plan.some((x) => x.carried)) return plan;
+  const have = new Set(plan.map((x) => x.text.trim().toLowerCase()));
+  return [...plan, ...items.filter((x) => !have.has(x.text.trim().toLowerCase())).map(carryTask)];
 }
 
 /** Snapshot of the columns a past-day edit may change, so HR can reject (revert) it. */

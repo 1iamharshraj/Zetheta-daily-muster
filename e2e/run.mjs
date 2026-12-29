@@ -357,10 +357,12 @@ await step('attendance', async () => {
   const cell = P.locator(`button.cd[title^="${fmtShort(absentDay)}"]`);
   ok('Edited day shows Office, ✎ and late edge', /Office/.test(await cell.textContent()) && /✎/.test(await cell.textContent()) && /late/.test(await cell.getAttribute('class')));
   const fut = nextWorkday(istToday, 3);
+  if (fut.slice(0, 7) !== istToday.slice(0, 7)) await go(P, `/attendance?m=${fut.slice(0, 7)}`); // near month end it's next month
   await P.click(`button.cd[title^="${fmtShort(fut)}"]`); await P.click('.sheet .edopts button:has-text("Work from home")'); await P.click('.sheet button:has-text("Save")');
   ok('Future day can be planned', /plan/.test(await toast(P)));
   await P.waitForTimeout(600);
   ok('Planned day shows "WFH · plan" (dashed)', /WFH · plan/.test(await P.locator(`button.cd[title^="${fmtShort(fut)}"]`).textContent()));
+  if (fut.slice(0, 7) !== istToday.slice(0, 7)) await go(P, '/attendance');
   ok('Day log table lists recorded days', (await P.locator('.tbl tbody tr').count()) > 3);
   await P.click('main a:has-text("Previous")'); await P.waitForURL(/\?m=/, { timeout: 10000 }).catch(() => {});
   ok('Previous month navigation', /\?m=/.test(P.url()));
@@ -468,7 +470,7 @@ await step('hr-desk', async () => {
   ok('HR desk KPI strip (4 tiles) and HR to-do', (await H.locator('.strip > div').count()) === 4 && /HR to-do/.test(await H.textContent('main')));
   ok('Forgot-password requests show on the HR to-do list, by name', /password reset \(Kavi\)/.test(await H.textContent('main')), (await H.textContent('main')).match(/[^.]*password reset[^.]*/)?.[0]);
   const up0 = +(await H.locator('.strip > div', { hasText: 'Leave in the next 60 days' }).locator('b').textContent());
-  const req = H.locator('#requests li', { hasText: 'Puneet' });
+  const req = H.locator('#requests li', { hasText: 'Family wedding' });
   ok('Multi-day request shows as one row', (await req.count()) >= 1 && /3 working days/.test(await req.first().textContent()), await req.first().textContent());
   await req.first().locator('input').fill('Enjoy the wedding'); await req.first().locator('button:has-text("Approve")').click();
   ok('Approve leave with comment', /approved/i.test(await toast(H)));
@@ -896,6 +898,7 @@ await step('timed', async () => {
   ok('HR assigns a task over several days (From–To)', /assigned to/i.test(await toast(H2)));
   const multi = (await one('select plan from day_logs where person_id=$1 and date=$2', [vid, istToday])).plan.find((x) => x.text === 'Prepare the Q1 placement report');
   ok('Saved on the start date with its end date', multi?.until === until);
+  await H2.waitForFunction(() => /Prepare the Q1 placement report[^]*until/.test(document.querySelector('main')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   ok('HR tracker shows "until …"', /Prepare the Q1 placement report[^]*until/.test(await H2.textContent('main')));
   await A.locator('button:has-text("Time, meeting link or note")').click().catch(() => {});
   await A.locator('input[type=text]').first().fill('Weekly sync with Axis');
@@ -955,6 +958,24 @@ await step('timed', async () => {
     await V.click('.meme .x');
     ok('Meme closes with ×', !(await V.locator('.meme').count()));
   }
+
+  // Repeating task (a daily standup): one copy per working day, shown once to HR, stopped from a day on.
+  await go(H2, `/team/${vid}`);
+  await A.locator('input[type=text]').first().fill('Daily standup test');
+  await A.locator('input[name="t-repeat"]').check();
+  await A.locator('input[name="t-repeat-until"]').fill(addD(istToday, 14));
+  await A.locator('button:has-text("Assign")').click();
+  ok('HR sets a task to repeat every working day', /on \d+ working days/.test(await toast(H2)));
+  const st = (await one("select value from app_config where key='settings'")).value;
+  const copies = await q("select date::text d from day_logs, jsonb_array_elements(plan) e where person_id=$1 and e->>'text'='Daily standup test' order by 1", [vid]);
+  const wd = st.workdays || [1, 2, 3, 4, 5], hol = new Set((st.holidays || []).map((h) => String(h).slice(0, 10)));
+  ok('…one copy on each working day, none on days off', copies.length >= 6 && copies.every((c) => wd.includes(new Date(c.d + 'T12:00:00Z').getUTCDay()) && !hol.has(c.d)), copies.length + ' copies');
+  await go(H2, `/team/${vid}`);
+  const li = H2.locator('.mini li', { hasText: 'Daily standup test' });
+  ok('…and shows once in HR’s tracker with its end date', (await li.count()) === 1 && /every working day until/.test(await li.textContent()));
+  H2.once('dialog', (d) => d.accept());
+  await li.locator('button:has-text("Stop repeating")').click();
+  ok('Stop repeating removes it from that day on', /stopped/.test(await toast(H2)) && (await q("select 1 from day_logs, jsonb_array_elements(plan) e where person_id=$1 and e->>'text'='Daily standup test'", [vid])).length === 0);
 
   // Late memes: 20 min late → Kermit; 40 min → running. Once a day each; not when excused.
   const V2 = await login('vritee@example.com'); await closeGuide(V2);

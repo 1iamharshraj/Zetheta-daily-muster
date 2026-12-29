@@ -5,7 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionUser } from '@/lib/auth';
 import { dbNow, getSettings } from '@/lib/data';
-import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTask, relinkRequests } from '@/lib/day';
+import { getDay, upsertDay, liveLeaveOn, carryCandidates, snapshot, rid, carryTask, relinkRequests, withCarry } from '@/lib/day';
 import { computeLate, isWorkday, gameSet, holidayName } from '@/lib/rules';
 import { keyOf, tLabel, isoAt, hm2m, minsOf, addD, addMonth, monthOf, fmtShort } from '@/lib/time';
 import { METRICS } from '@/lib/constants';
@@ -41,11 +41,7 @@ export async function clockIn(mode: Mode, note: string): Promise<R> {
     return { error: `${h ? 'Today is a holiday (' + h + ')' : 'Today isn’t a working day'}, so clock-in is closed. Enjoy the day off.` };
   }
   const late = computeLate(s, me, today, mode, nowIso);
-  let plan = day?.plan || [];
-  if (!plan.length) {
-    const cf = await carryCandidates(me.id, today);
-    plan = cf.items.map(carryTask);
-  }
+  const plan = withCarry(day?.plan || [], (await carryCandidates(me.id, today)).items);
   await upsertDay(me.id, today, { mode, checkInAt: nowIso, checkInSrc: 'server', meetingNote: mode === 'meeting' ? note : null, plan, intent: null, ...late });
   await relinkRequests(today, plan);
   refresh();

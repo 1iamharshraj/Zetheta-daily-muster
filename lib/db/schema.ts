@@ -54,6 +54,8 @@ export type Task = {
   from?: string; to?: string; meeting?: boolean; link?: string; note?: string; remind?: number; until?: string;
   /** High / Medium / Low. Tasks without one count as Medium. Lists are sorted by it. */
   priority?: Priority;
+  /** Repeating task (e.g. a daily standup): every copy shares this id; repeatUntil is the last day it's on. */
+  series?: string; repeatUntil?: string;
 };
 export type Mode = 'office' | 'wfh' | 'remote' | 'meeting';
 export type LateStatus = 'none' | 'late' | 'severe' | 'exempt';

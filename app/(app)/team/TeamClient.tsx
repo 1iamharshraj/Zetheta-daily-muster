@@ -133,7 +133,7 @@ const fHM = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', mi
 
 /** HR clocks someone in (with where they're working) or out, at now or an earlier time today. */
 function HrClockModal({ r, serverNow, onClose }: { r: PulseRow; serverNow: number; onClose: () => void }) {
-  const modes: [Mode, string][] = r.type === 'remote' ? [['remote', 'Remote'], ['meeting', 'Meeting / Event']] : [['office', 'Office'], ['wfh', 'Home'], ['meeting', 'Meeting / Event']];
+  const modes: [Mode, string][] = r.type === 'remote' ? [['remote', 'Remote'], ['office', 'Office'], ['meeting', 'Meeting / Event']] : [['office', 'Office'], ['wfh', 'Home'], ['meeting', 'Meeting / Event']];
   const [mode, setMode] = useState<Mode>(modes[0][0]);
   const [time, setTime] = useState(() => fHM.format(new Date()));
   const [note, setNote] = useState('');

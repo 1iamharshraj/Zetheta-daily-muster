@@ -2,11 +2,11 @@
 import { refresh } from 'next/cache';
 import { asPriority, cleanExtra, slotLabel, untilLabel, type TaskExtra } from '@/lib/tasks';
 import { defaultKind, findType } from '@/lib/leave';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, t } from '@/lib/db';
 import { actionHr } from '@/lib/auth';
 import { audit, dbNow, getSettings } from '@/lib/data';
-import { getDay, upsertDay, liveLeaveOn, rid, carryCandidates, carryTask, relinkRequests } from '@/lib/day';
+import { getDay, upsertDay, liveLeaveOn, rid, carryCandidates, carryTask, relinkRequests, withCarry } from '@/lib/day';
 import { shortName } from '@/lib/names';
 import { addD } from '@/lib/time';
 import { computeLate, gameSet, holidayName, isWorkday } from '@/lib/rules';
@@ -19,7 +19,7 @@ type R = { ok?: string; error?: string };
 const person = async (id: number) => (await db.select().from(t.people).where(eq(t.people.id, id)).limit(1))[0];
 
 /** HR/superadmin assigns a task to one or more people for a day (today or later). */
-export async function assignTask(personIds: number[], date: string, text: string, extraIn?: Partial<TaskExtra> & { priority?: Priority }): Promise<R> {
+export async function assignTask(personIds: number[], date: string, text: string, extraIn?: Partial<TaskExtra> & { priority?: Priority; repeatUntil?: string }): Promise<R> {
   const me = await actionHr();
   text = String(text || '').trim().slice(0, 200);
   if (!text) return { error: 'Describe the task first.' };
@@ -32,6 +32,29 @@ export async function assignTask(personIds: number[], date: string, text: string
   const ppl = await db.select().from(t.people).where(and(inArray(t.people.id, ids), eq(t.people.status, 'active')));
   if (!ppl.length) return { error: 'Pick who should do it.' };
   const at = new Date().toISOString();
+  const repeatUntil = String(extraIn?.repeatUntil || '').trim();
+  if (repeatUntil) {
+    // Every working day from `date` to `repeatUntil` (e.g. a daily standup). One shared series id; one insert per person.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(repeatUntil) || repeatUntil <= date) return { error: 'Repeat until should be after the first day.' };
+    if (repeatUntil > addD(today, 90)) return { error: 'A repeating task can run up to 3 months ahead.' };
+    if (extra!.until) return { error: 'A repeating task can’t also run From–To. Pick one.' };
+    const s = await getSettings();
+    const dates: string[] = [];
+    for (let k = date; k <= repeatUntil; k = addD(k, 1)) if (isWorkday(s, k)) dates.push(k);
+    if (!dates.length) return { error: 'There are no working days in that range.' };
+    const series = rid();
+    const base = { text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, priority: asPriority(extraIn?.priority), ...extra, series, repeatUntil: dates[dates.length - 1] };
+    for (const p of ppl) {
+      await db.execute(sql`insert into day_logs (person_id, date, plan)
+        select ${p.id}, d::date, jsonb_build_array(${JSON.stringify(base)}::jsonb || jsonb_build_object('id', substr(md5(random()::text || d::text), 1, 7)))
+        from unnest(${'{' + dates.join(',') + '}'}::date[]) d
+        on conflict (person_id, date) do update set plan = day_logs.plan || excluded.plan, updated_at = now()`);
+      await notifyPerson(p.id, `${extra!.meeting ? 'New meeting' : 'New task'} from ${shortName(me.fullName)}`, `${text} · every working day until ${fmtShort(base.repeatUntil)}${extra!.from ? ', ' + slotLabel(extra!) : ''}`, '/home#sec-tasks');
+    }
+    await audit(me.id, 'task.assign', ppl.length === 1 ? ppl[0].id : null, { to: ppl.map((p) => p.id), date, text, ...extra, series, repeatUntil: base.repeatUntil, days: dates.length });
+    refresh();
+    return { ok: `${extra!.meeting ? 'Meeting' : 'Task'} set for ${ppl.length === 1 ? shortName(ppl[0].fullName) : ppl.length + ' people'} on ${dates.length} working days.` };
+  }
   for (const p of ppl) {
     const day = await getDay(p.id, date);
     const plan = [...(day?.plan || []), { id: rid(), text, status: 'todo' as const, assignedBy: me.id, assignedByName: shortName(me.fullName), assignedAt: at, priority: asPriority(extraIn?.priority), ...extra }];
@@ -48,6 +71,14 @@ export async function withdrawTask(personId: number, date: string, taskId: strin
   const day = await getDay(personId, date);
   const task = day?.plan.find((x) => x.id === taskId);
   if (!task?.assignedBy) return { error: 'That task wasn’t assigned by HR.' };
+  if (task.series) {
+    // Stops a repeating task: this day and every later day.
+    const r = await db.execute(sql`update day_logs set plan = (select coalesce(jsonb_agg(e order by o), '[]'::jsonb) from jsonb_array_elements(plan) with ordinality x(e, o) where e->>'series' is distinct from ${task.series}), updated_at = now()
+      where person_id = ${personId} and date >= ${date} and plan @> ${JSON.stringify([{ series: task.series }])}::jsonb`);
+    await audit(me.id, 'task.withdraw', personId, { date, text: task.text, series: task.series, days: r.rowCount });
+    refresh();
+    return { ok: 'Repeating task stopped from this day on.' };
+  }
   await upsertDay(personId, date, { plan: day!.plan.filter((x) => x.id !== taskId) });
   await audit(me.id, 'task.withdraw', personId, { date, text: task.text });
   refresh();
@@ -156,7 +187,7 @@ export async function hrClock(personId: number, action: 'in' | 'out', opts: { mo
   const at = time && hm2m(time) <= minsOf(now) ? isoAt(today, time) : now.toISOString();
   const day = await getDay(personId, today);
   if (action === 'in') {
-    const modes: Mode[] = p.type === 'remote' ? ['remote', 'meeting'] : ['office', 'wfh', 'meeting'];
+    const modes: Mode[] = p.type === 'remote' ? ['remote', 'office', 'meeting'] : ['office', 'wfh', 'meeting'];
     const mode = opts.mode && modes.includes(opts.mode) ? opts.mode : modes[0];
     const note = String(opts.note || '').trim().slice(0, 120);
     if (mode === 'meeting' && !note) return { error: 'Say where the meeting or event is.' };
@@ -165,8 +196,7 @@ export async function hrClock(personId: number, action: 'in' | 'out', opts: { mo
     if (lv && !lv.half) return { error: `${name} is on leave today. Cancel the leave first.` };
     const s = await getSettings();
     if (!isWorkday(s, today) && !gameSet(s).has(today)) return { error: `${holidayName(s, today) ? 'Today is a holiday' : 'Today isn’t a working day'}, so clock-in is closed.` };
-    let plan = day?.plan || [];
-    if (!plan.length) plan = (await carryCandidates(personId, today)).items.map(carryTask);
+    const plan = withCarry(day?.plan || [], (await carryCandidates(personId, today)).items);
     await upsertDay(personId, today, { mode, checkInAt: at, checkInSrc: 'hr', meetingNote: mode === 'meeting' ? note : null, plan, intent: null, ...computeLate(s, p, today, mode, at) });
     await relinkRequests(today, plan);
     await audit(me.id, 'day.hrclock', personId, { action, at, mode });

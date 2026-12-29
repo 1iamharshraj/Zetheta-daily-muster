@@ -101,8 +101,16 @@ export async function getAssigned(from: string, to: string, personId?: number) {
   const conds = [gte(t.dayLogs.date, from), lte(t.dayLogs.date, to), sql`exists (select 1 from jsonb_array_elements(${t.dayLogs.plan}) e where e ? 'assignedBy')`];
   if (personId) conds.push(eq(t.dayLogs.personId, personId));
   const rows = await db.select({ personId: t.dayLogs.personId, date: t.dayLogs.date, plan: t.dayLogs.plan }).from(t.dayLogs).where(and(...conds));
-  return rows.flatMap((r) => r.plan.filter((x) => x.assignedBy).map((x) => ({ personId: r.personId, date: r.date, id: x.id, text: x.text, status: x.status, by: x.assignedByName || 'HR', from: x.from, to: x.to, meeting: x.meeting, link: x.link, note: x.note, until: x.until, priority: x.priority })))
+  const all = rows.flatMap((r) => r.plan.filter((x) => x.assignedBy).map((x) => ({ personId: r.personId, date: r.date, id: x.id, text: x.text, status: x.status, by: x.assignedByName || 'HR', from: x.from, to: x.to, meeting: x.meeting, link: x.link, note: x.note, until: x.until, priority: x.priority, series: x.series, repeatUntil: x.repeatUntil })))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  // A repeating task shows once per person: today's copy, else the next one, else the last.
+  const now = await today(), pick = new Map<string, (typeof all)[number]>();
+  for (const x of all) {
+    if (!x.series) continue;
+    const k = x.personId + ':' + x.series, cur = pick.get(k);
+    if (!cur || (cur.date < now && x.date > cur.date)) pick.set(k, x);
+  }
+  return all.filter((x) => !x.series || pick.get(x.personId + ':' + x.series) === x);
 }
 
 /** Active people's birthdays: today, and the next `days` days. Only day and month leave the server. */

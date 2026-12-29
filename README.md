@@ -16,7 +16,7 @@
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
-![E2E](https://img.shields.io/badge/end--to--end-356%2F356%20checks-1B7346)
+![E2E](https://img.shields.io/badge/end--to--end-360%2F360%20checks-1B7346)
 ![Mobile](https://img.shields.io/badge/mobile-390px%20ready-175F7F)
 ![Themes](https://img.shields.io/badge/themes-light%20%7C%20dark%20%7C%20auto-175F7F)
 ![Region](https://img.shields.io/badge/region-ap--southeast--1%20(Singapore)-F47625)
@@ -110,7 +110,7 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Team overview** (live): who's in, late, missing or on leave; rings; filters; *Needs your attention*
 - **Attendance sheet** (muster roll): people × days, late marks, ½-day flags, output totals, copy to Google Sheets
 - **HR desk**: approve/reject leave with a comment, review past-day edits (reject = revert), convert absences, balances, HR to-do
-- **Assign tasks and meetings** to one person or many, with an optional **time slot** (from/to), **meeting link** (Meet, Zoom, Teams… shown as a *Join* button), **note** and **reminder** (at start, 5/10/15/30/60 min before); track status, withdraw
+- **Assign tasks and meetings** to one person or many, with an optional **time slot** (from/to), **meeting link** (Meet, Zoom, Teams… shown as a *Join* button), **note** and **reminder** (at start, 5/10/15/30/60 min before); track status, withdraw **Repeat every working day** (e.g. a daily standup) until a chosen date; it shows once in the tracker, and *Stop repeating* ends it from that day on. Meetings and timed slots stay on their own day and never carry over.
 - **Team tasks**: everyone's tasks for any day as a board or a list, sorted by priority, filter by person, edit a task's wording, priority or note and move its status (audited), assign from the same page
 - **Clock someone in or out** from Team overview (forgot, no phone…): pick where they're working and the time; late marks follow the usual rules, the person is notified, and the day shows it was done by HR
 - **Spot checks**: "Seen" / "Not in" (Not in = absent)
@@ -516,7 +516,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Suite | Command | Covers |
 |---|---|---|
 | Unit | `npm test` | Late marks, half-day cuts, severe late, absences, leave order, planned/unplanned, frozen late status, date parsing, title-aware names |
-| End-to-end | `npm run test:e2e` | **356 checks across 20 sections**: task priority and editing (sorting, own vs HR-assigned, HR edits audited), holidays page (HR edits, national holidays, validation), birthdays (greeting once a day, team note, cron push once, HR switch), Christmas look (forced, off, automatic window), Kanban boards (Home and Team tasks: drag, status menu, view remembered, HR moves audited), HR clock-in/out (future time refused, late status, audited), meetings and multi-day tasks (time, link, note, From–To dates, validation, cron and in-tab reminders sent once), memes (each trigger, once a day, WFH/excused exempt, HR switch), bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
+| End-to-end | `npm run test:e2e` | **360 checks across 20 sections**: task priority and editing (sorting, own vs HR-assigned, HR edits audited), holidays page (HR edits, national holidays, validation), birthdays (greeting once a day, team note, cron push once, HR switch), Christmas look (forced, off, automatic window), Kanban boards (Home and Team tasks: drag, status menu, view remembered, HR moves audited), HR clock-in/out (future time refused, late status, audited), meetings and multi-day tasks (time, link, note, From–To dates, validation, cron and in-tab reminders sent once), memes (each trigger, once a day, WFH/excused exempt, HR switch), bank/PAN/Aadhaar (validation, stored encrypted, only masked values reach the browser, reveal audited, HR access, employees kept out), configurable leave types (add, duplicate code refused, used type can't be removed, retire), medical leave without notice, forgot-password links (bad, good, reused), days off and holidays, practice-period notice, sidebar rail, profile alignment, privacy (employees kept out of team pages), HR-set targets, requests between teammates, sign-in & 2-step, registration & linking, clock/tasks/numbers/blockers, leave + approvals, calendar editor + edit review, goals, profile validation (AC8–AC11), team pages, HR desk, assignments, spot checks, corrections, records, all six registers (AC13), compliance, settings, roster, superadmin limits, reminders, themes, 390 px layout (AC14), and zero browser errors |
 | CI | GitHub Actions on every push | Type-check, unit tests, production build |
 
 Run the end-to-end suite **only against a local database**; it refuses Neon URLs.
@@ -620,7 +620,7 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 - [ ] **Sign-in rate limiting** per account/IP (today: 1 s delay per failed attempt)
 - [ ] **Audit log viewer** for HR (data is recorded, but there's no page yet)
 - [ ] **Team leave calendar** and **bulk approve** on the HR desk
-- [ ] **Assigned tasks**: priority, recurring tasks, comments
+- [ ] **Assigned tasks**: comments
 - [ ] **Weekend/holiday check-ins**: decide whether to block them or record them as overtime/comp-off
 - [ ] **Notification retries** and a delivery log (email/push are fire-and-forget today)
 - [ ] **Long-term backups**: nightly `pg_dump` to storage for the 5-year retention requirement (Neon PITR is short)
