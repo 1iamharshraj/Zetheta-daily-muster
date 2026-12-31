@@ -11,9 +11,9 @@
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/Neon-Postgres%2018-00E599?logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Postgres-18-4169E1?logo=postgresql&logoColor=white)
 ![Drizzle](https://img.shields.io/badge/ORM-Drizzle-C5F74F?logo=drizzle&logoColor=black)
-![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
+![Google Cloud](https://img.shields.io/badge/Hosted-Google%20Cloud%20Mumbai-4285F4?logo=googlecloud&logoColor=white)
 <br/>
 ![Unit tests](https://img.shields.io/badge/unit%20tests-13%20passing-1B7346)
 ![E2E](https://img.shields.io/badge/end--to--end-360%2F360%20checks-1B7346)
@@ -179,7 +179,7 @@ flowchart LR
         SW["Service worker<br/>push notifications"]
     end
 
-    subgraph Vercel["Vercel · region sin1 (Singapore)"]
+    subgraph Server["Google Cloud VM · asia-south1 (Mumbai) · Docker"]
         RSC["Server components<br/>(pages: read data)"]
         SA["Server actions<br/>(every write · session + role checks)"]
         API1["/api/registers/[kind]<br/>CSV registers (HR)"]
@@ -187,11 +187,11 @@ flowchart LR
         RULES["lib/rules.ts<br/>rules engine (pure)"]
     end
 
-    subgraph Data["Neon · ap-southeast-1"]
-        PG[("PostgreSQL 18<br/>pooled connection")]
+    subgraph Data["Same VM · Docker volume"]
+        PG[("PostgreSQL 18<br/>not exposed to the internet")]
     end
 
-    GHA["GitHub Actions<br/>every 5 min, 07:30–22:30 IST"]
+    GHA["cron on the VM<br/>every 5 min, 07:30–22:30 IST"]
     SMTP["SMTP<br/>(email reminders)"]
     PUSH["Web Push<br/>(VAPID)"]
 
@@ -396,13 +396,13 @@ All in [`lib/rules.ts`](lib/rules.ts), covered by [`tests/rules.test.ts`](tests/
 |---|---|---|
 | Framework | **Next.js 16** (App Router, server actions, Turbopack) | One deployable app; server-side authorisation |
 | UI | **React 19**, v1's hand-tuned CSS (Jost, brand tokens, light/dark) | Same look as the pilot; no CSS framework |
-| Database | **Neon Postgres 18** (pooled) | Managed, serverless, Singapore region |
+| Database | **Postgres 18** in Docker on the same VM | Employee data stays on Zetheta's own server |
 | ORM | **Drizzle** + `node-postgres` | Typed SQL, plain migrations |
 | Auth | Email/code + **scrypt** passwords, DB sessions, **TOTP** for HR | No third-party identity provider needed |
 | Notifications | **Nodemailer** (any SMTP) + **web-push** (VAPID) | Email + browser push |
-| Scheduling | **GitHub Actions** cron → `/api/cron/reminders` | Works on Vercel Hobby |
+| Scheduling | **cron** on the VM → `/api/cron/reminders` | Every 5 minutes, on time |
 | Tests | **Vitest** (rules) + **Playwright** (199 end-to-end checks) | Rules proven; flows proven |
-| Hosting | **Vercel** (`sin1`) | Next.js-native, close to Neon |
+| Hosting | **Google Compute Engine** e2-small, Mumbai, Docker Compose + Caddy (HTTPS) | Own server, India region |
 
 ---
 
@@ -452,23 +452,20 @@ HR sign-in asks you to scan a QR code with Google or Microsoft Authenticator the
 
 ## ☁️ Deployment
 
+Muster runs on a Google Cloud VM (project `zetheta-muster`, Mumbai) with Docker Compose: the app, Postgres and Caddy for HTTPS. **Full runbook: [deploy/README.md](deploy/README.md)** (deploying a new version, cron, backups, restore, custom domain).
+
 ```mermaid
 flowchart LR
     Dev["git push main"] --> GH["GitHub"]
     GH --> CI["CI: typecheck · unit tests · build"]
-    GH --> V["Vercel build & deploy (sin1)"]
-    V --> N[("Neon Postgres")]
-    GHA["GitHub Actions cron"] -->|every 5 min| V
+    Dev --> S["copy code to VM · docker compose up -d --build app"]
+    S --> A["app + Postgres + Caddy on the VM"]
+    K["cron on the VM"] -->|every 5 min| A
 ```
 
-1. **Database.** Create a Neon project (Singapore) and copy the **pooled** connection string. Then:
-   ```bash
-   DATABASE_URL="<neon url>" npm run db:migrate
-   DATABASE_URL="<neon url>" npm run roster -- --email Suketu=<email> --email Harsh=<email> --issue-passwords Suketu,Harsh
-   ```
-   `--issue-passwords` prints one-time passwords; people sign in with their **employee code** and must choose their own password.
-2. **Vercel.** Import the repo and set the [environment variables](#-configuration). `vercel.json` pins functions to `sin1` (next to Neon).
-3. **Reminders.** In GitHub, under *Settings → Secrets and variables → Actions*, add `APP_URL` and `CRON_SECRET`. The `Reminders` workflow then calls the app every 5 minutes, 07:30–22:30 IST, every day (meeting reminders need it often; GitHub may start runs a few minutes late, but the open app tab shows reminders on time). (Vercel Hobby allows only a daily cron; on Pro you could use Vercel Cron instead.)
+1. **Server.** Follow [deploy/README.md](deploy/README.md). The app applies database migrations each time it starts.
+2. **People.** `npm run roster -- --email Suketu=<email> --issue-passwords Suketu,Harsh` (run against the server's database) prints one-time passwords. People sign in with their **employee code** and must choose their own password.
+3. **Reminders and backups.** Cron on the VM calls `/api/cron/reminders` every 5 minutes (07:30–22:30 IST) and dumps the database nightly. The disk also has a daily snapshot.
 4. **Push notifications** (optional). Run `npx web-push generate-vapid-keys`, then set the three VAPID variables.
 5. **Email** (optional). Set the SMTP variables, e.g. a Google Workspace app password.
 6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules* (go-live date) and *Holidays*, and adds emails for anyone who'll sign in with one.
@@ -479,7 +476,7 @@ flowchart LR
 
 | Variable | Required | Description |
 |---|:-:|---|
-| `DATABASE_URL` | ✅ | Neon pooled URL (`…-pooler…/neondb?sslmode=verify-full`) |
+| `DATABASE_URL` | ✅ | Postgres URL. On the server Docker Compose sets it from `DB_PASSWORD` |
 | `CRON_SECRET` | ✅ | Long random string; the reminders endpoint requires it |
 | `APP_URL` | ✅ | Public URL, used in email links |
 | `DATA_KEY` | ✅* | Encrypts bank, PAN and Aadhaar numbers (32+ random characters, e.g. `openssl rand -base64 48`). *Without it that section stays switched off. **Back it up: losing it loses those numbers.** Never change it once data is saved |
@@ -507,7 +504,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | Check reminders ran | GitHub → *Actions → Reminders* (JSON lists who was reminded) |
 | Who changed what | `audit_log` table (every HR action, with before/after) |
 | Start fresh (e.g. after a trial week) | `npm run reset -- --confirm --go-live YYYY-MM-DD`: writes a JSON backup to `backups/` first, keeps people and logins |
-| Backups | Neon point-in-time restore; see [Roadmap](#-roadmap) for long-term retention |
+| Backups | Nightly `pg_dump` on the server (14 days) + daily disk snapshot (14 days); see [deploy/README.md](deploy/README.md) |
 
 ---
 
@@ -586,7 +583,7 @@ Measured during development (15 people, full leave year of data):
 | Page render, local dev server | ~0.6 s (sheet ~1.1 s, dev mode) |
 | Neon cold start after auto-suspend | ~1 s on the first request (the 15-min reminders ping keeps it warm during work hours) |
 
-The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably within reach with Vercel in `sin1`.
+The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably within reach with the server in Mumbai and the database on the same machine.
 
 ---
 
@@ -605,14 +602,14 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 | Team pages visible to everyone | **HR / superadmin only** | Employees see only their own records |
 | Employees set their own weekly targets | **HR sets targets** | Work should be assigned |
 | — | **Payroll summary CSV** | P2 item, cheap with the rules engine |
-| Vercel Cron | **GitHub Actions** schedule | Vercel Hobby allows daily crons only |
+| Vercel Cron | **cron on the VM** | Runs every 5 minutes on time |
 
 ---
 
 ## 🗺 Roadmap
 
 **Next up**
-- [ ] Deploy to Vercel (`sin1`) and set the GitHub reminder secrets
+- [x] Deploy to Google Cloud (Mumbai) with reminders cron on the server
 - [ ] Fill roles and work patterns for every person (*Settings → Team*)
 - [ ] Import v1 pilot data (needs a JSON export from the v1 artifact; keep employee codes)
 

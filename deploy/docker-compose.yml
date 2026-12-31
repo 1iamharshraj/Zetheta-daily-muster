@@ -1,0 +1,47 @@
+# Runs Muster on one machine: Postgres, the app, and Caddy (HTTPS).
+# Lives in /opt/muster on the server next to .env and Caddyfile. See deploy/README.md.
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: muster
+      POSTGRES_USER: muster
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muster -d muster"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build:
+      context: ./src
+      args:
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://muster:${DB_PASSWORD}@db:5432/muster
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  caddy_data:

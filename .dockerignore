@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.env
+.env.*
+team-logins.md
+backups
+reference
+Zetheta_Daily_Muster.zip
+e2e
+tests
+*.tsbuildinfo
+deploy
