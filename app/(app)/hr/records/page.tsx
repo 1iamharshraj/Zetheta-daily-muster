@@ -22,7 +22,7 @@ export default async function RecordsPage() {
       <main id="app" className="anim">
         <p className="hint">The register of employees. Tap Edit to add employment details and appointment-letter dates. Hover a profile bar to see what’s missing.</p>
         <div className="row gap wrap">
-          {(['employees', 'attendance', 'leave', 'overtime'] as const).map((k) => (
+          {(['employees', 'attendance', 'leave'] as const).map((k) => (
             <a key={k} className="btn sm" href={`/api/registers/${k}`}><Icon n="dl" /> {k === 'employees' ? 'Register of employees' : k[0].toUpperCase() + k.slice(1) + ' register'}</a>
           ))}
           <a className="btn sm" href="/api/registers/payroll"><Icon n="dl" /> Payroll summary (this month)</a>

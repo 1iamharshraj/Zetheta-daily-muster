@@ -27,7 +27,7 @@ export function RulesForm({ s, channels }: { s: Settings; channels: { email: boo
         {time('officeStart', 'Day starts')}{num('graceMin', 'Grace period (min)')}{num('latesPerHalfDay', 'Late marks per half-day cut', 1)}
         {num('severeLateMin', 'Half day if later than (min)', 1)}{time('planBy', 'Own tasks added by')}{time('eodBy', 'Summary due by')}
         {num('officeDaysPerWeek', 'Office days per week')}{num('weeklyHours', 'Hours per week', 1)}
-        {num('dailyMaxHours', 'Overtime after (hours/day)', 1, 0.5)}{num('weeklyMaxHours', 'Max hours per week', 1)}
+        {num('weeklyMaxHours', 'Max hours per week', 1)}
         <label>Leave year starts<select value={v.leaveYearStartMonth} onChange={(e) => set('leaveYearStartMonth', +e.target.value)}>
           {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
         <label>Rules count from<input type="text" inputMode="numeric" placeholder="dd-mm-yyyy" maxLength={10} value={v.goLive} onChange={(e) => set('goLive', mask(e.target.value))} /></label>

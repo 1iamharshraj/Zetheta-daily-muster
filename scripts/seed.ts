@@ -4,6 +4,7 @@
  *   npm run db:seed -- --force (wipes all data first; NEVER on production)
  */
 import 'dotenv/config';
+import { readFileSync } from 'node:fs';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { Pool } from 'pg';
@@ -21,7 +22,12 @@ const force = process.argv.includes('--force');
 
 const [{ n }] = (await db.execute<{ n: string }>(sql`select count(*)::text as n from people`)).rows;
 if (+n > 0 && !force) { console.log('People already exist. Use --force to wipe and reseed (dev only).'); process.exit(0); }
-if (force) await db.execute(sql`truncate people, sessions, day_logs, leaves, weeks, hr_records, app_config, audit_log, push_subs, reminder_log restart identity cascade; alter sequence emp_no_seq restart with 1`);
+if (force) {
+  await db.execute(sql`truncate people, sessions, day_logs, leaves, weeks, hr_records, app_config, audit_log, push_subs, reminder_log restart identity cascade; alter sequence emp_no_seq restart with 1`);
+  // The cascade also empties policies (updated_by → people): put back the starter documents from the migration.
+  const mig = readFileSync(new URL('../drizzle/0004_reimbursements_policies.sql', import.meta.url), 'utf8');
+  for (const stmt of mig.split('--> statement-breakpoint').filter((x) => x.includes('INSERT INTO "policies"'))) await db.execute(sql.raw(stmt));
+}
 
 const today = keyOf(new Date());
 const settings = { ...DEFAULTS, goLive: addD(today, -21), holidays: [], gamesdays: [] };

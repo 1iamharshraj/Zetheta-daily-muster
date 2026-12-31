@@ -6,7 +6,7 @@ const MOVED_TO = 'https://muster.zetheta.online';
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ['pg', 'web-push', 'nodemailer'],
-  experimental: { serverActions: { bodySizeLimit: '2mb' } },
+  experimental: { serverActions: { bodySizeLimit: '8mb' } },
   async redirects() {
     return process.env.VERCEL ? [{ source: '/:path*', destination: `${MOVED_TO}/:path*`, permanent: false }] : [];
   },

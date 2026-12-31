@@ -34,7 +34,6 @@ export default async function SheetPage({ searchParams }: { searchParams: Promis
     ['Late marks', (x) => x.ms.totalMarks, 'warn'], ['Half-day cuts', (x) => x.ms.halfDays, 'bad'], ['Leave', (x) => num(x.ms.leave)],
     ['Unplanned leave', (x) => num(x.ms.unplanned), 'bad'], ['Absent', (x) => num(x.ms.absent), 'bad'],
     ['Avg hours', (x) => (x.ms.hoursDays ? (x.ms.hours / x.ms.hoursDays).toFixed(1) : '—')],
-    ['Overtime hours', (x) => x.ms.otHours.toFixed(1), 'warn'],
     ['Tasks done', (x) => (x.ms.tAll ? Math.round((100 * x.ms.tDone) / x.ms.tAll) + '%' : '—')],
     ['Summaries in', (x) => (x.ms.worked ? Math.round((100 * x.ms.eodDone) / x.ms.worked) + '%' : '—')],
   ];

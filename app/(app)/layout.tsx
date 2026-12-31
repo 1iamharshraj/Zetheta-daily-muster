@@ -17,14 +17,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireUser();
   const hrView = me.sessionRole === 'hr';
   const today = await getToday();
-  const [hr, s, day, lv, waiting, reqs, jar] = await Promise.all([
+  const [hr, s, day, lv, waiting, reqs, pols, jar] = await Promise.all([
     getHr(me.id), getSettings(), getDay(me.id, today), liveLeaveOn(me.id, today),
-    // Everything waiting for HR: leave requests (grouped like the HR desk), past-day edits, new sign-ups.
+    // Everything waiting for HR: leave requests (grouped like the HR desk), past-day edits, new sign-ups, reimbursement claims.
     hrView ? db.execute<{ n: string }>(sql`select (
         (select count(distinct (person_id, applied_at, kind, half)) from leaves where status = 'pending')
       + (select count(*) from day_logs where edit->>'status' = 'pending')
-      + (select count(*) from people where status = 'pending'))::text as n`) : null,
+      + (select count(*) from people where status = 'pending')
+      + (select count(*) from reimbursements where status = 'pending'))::text as n`) : null,
     db.execute<{ n: string }>(sql`select count(*)::text as n from task_requests where to_id = ${me.id} and status = 'pending'`),
+    // Policies everyone must acknowledge that I haven't acknowledged (current version).
+    db.execute<{ n: string }>(sql`select count(*)::text as n from policies p where p.must_ack and not p.archived
+      and not exists (select 1 from policy_acks a where a.policy_id = p.id and a.person_id = ${me.id} and a.version = p.version)`),
     cookies(),
   ]);
   const pct = profilePct(hr?.personal, !!me.photo, me.fullName).pct;
@@ -36,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <Shell
       me={{ name: shortName(me.fullName), empNo: me.empNo, photo: me.photo, role: me.sessionRole, pct, superadmin: me.isSuperadmin }}
-      state={state} hrCount={waiting ? +waiting.rows[0].n : 0} reqCount={+reqs.rows[0].n} theme={asTheme(jar.get(THEME_COOKIE)?.value)}
+      state={state} hrCount={waiting ? +waiting.rows[0].n : 0} reqCount={+reqs.rows[0].n} polCount={+pols.rows[0].n} theme={asTheme(jar.get(THEME_COOKIE)?.value)}
       rail={jar.get(SIDE_COOKIE)?.value === 'rail'}
     >
       {children}

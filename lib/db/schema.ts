@@ -105,6 +105,53 @@ export const taskRequests = pgTable('task_requests', {
   decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'string' }),
 }, (t) => [index('task_requests_to_idx').on(t.toId, t.status), index('task_requests_from_idx').on(t.fromId)]);
 
+export type ClaimStatus = 'pending' | 'approved' | 'rejected' | 'paid' | 'cancelled';
+
+/** Reimbursement claims: money someone spent for work, with a photo of the bill or a screenshot.
+ *  The receipt is a data URL (JPEG, or PDF) and is only read by the receipt route, never in lists. */
+export const reimbursements = pgTable('reimbursements', {
+  id: serial('id').primaryKey(),
+  personId: integer('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  spentOn: date('spent_on', { mode: 'string' }).notNull(),
+  amountPaise: integer('amount_paise').notNull(),
+  category: text('category').notNull(),
+  note: text('note').notNull().default(''),
+  receipt: text('receipt').notNull(),
+  status: text('status').$type<ClaimStatus>().notNull().default('pending'),
+  hrNote: text('hr_note'),
+  decidedBy: integer('decided_by').references(() => people.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'string' }),
+  paidAt: timestamp('paid_at', { withTimezone: true, mode: 'string' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (t) => [index('reimbursements_person_idx').on(t.personId), index('reimbursements_status_idx').on(t.status)]);
+
+export type PolicyKind = 'policy' | 'procedure' | 'manual';
+
+/** Company policies, procedures and the employee manual. Text is light markdown (## headings, - lists, **bold**);
+ *  an optional PDF can be attached. Editing the text bumps the version, so people acknowledge it again. */
+export const policies = pgTable('policies', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull(),
+  title: text('title').notNull(),
+  kind: text('kind').$type<PolicyKind>().notNull().default('policy'),
+  summary: text('summary').notNull().default(''),
+  body: text('body').notNull().default(''),
+  pdf: text('pdf'),
+  mustAck: boolean('must_ack').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  archived: boolean('archived').notNull().default(false),
+  updatedBy: integer('updated_by').references(() => people.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('policies_slug_idx').on(t.slug)]);
+
+/** "I have read and understood" — one row per person per policy version. */
+export const policyAcks = pgTable('policy_acks', {
+  policyId: integer('policy_id').notNull().references(() => policies.id, { onDelete: 'cascade' }),
+  personId: integer('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  at: timestamp('at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.policyId, t.personId, t.version] })]);
+
 /** A leave type id from settings.leaveTypes (e.g. 'casual', 'medical'), or 'lwp'. */
 export type LeaveKind = string;
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';

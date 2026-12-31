@@ -61,7 +61,6 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             <div><dt>Avg hours</dt><dd>{ms.hoursDays ? (ms.hours / ms.hoursDays).toFixed(1) : '—'}</dd></div>
             <div><dt>Tasks done</dt><dd>{ms.tAll ? Math.round((100 * ms.tDone) / ms.tAll) + '%' : '—'}</dd><small>{ms.tDone} of {ms.tAll}</small></div>
             <div className={yr.lwp ? 'badv' : ''}><dt>Leave balance</dt><dd>{num(yr.balance)}</dd><small>{balanceLine(yr, true)}{yr.lwp ? ' · ' + num(yr.lwp) + ' LWP' : ''}</small></div>
-            <div className={ms.otDays ? 'warnv' : ''}><dt>Overtime</dt><dd>{ms.otHours.toFixed(1)} h</dd><small>{ms.otDays} day(s) over {s.dailyMaxHours} h</small></div>
           </dl>
         </section>
         <div className="two">

@@ -21,7 +21,7 @@ export default async function RulesPage() {
           <div><div className="eyebrow">In force from {fmtLong(s.goLive)}</div><h2>Attendance &amp; daily reporting rules</h2></div>
           <div><h3>1. Hours</h3><ul>
             <li>The working day starts at <b>{m2label(st)}</b>. Checking in after <b>{m2label(ge)}</b> is a late mark on office days{s.lateAppliesToWfh && s.lateAppliesToRemote ? ', and on work-from-home and remote days too' : s.lateAppliesToWfh ? ' and work-from-home days' : s.lateAppliesToRemote ? ' and remote days' : ''}.{!s.lateAppliesToWfh ? ' Work-from-home days have no late marks.' : ''}</li>
-            <li>{s.weeklyHours} hours a week (never more than {s.weeklyMaxHours}). Time beyond {s.dailyMaxHours} hours in a day is recorded as overtime, which needs your consent and is paid at twice the normal rate.</li>
+            <li>{s.weeklyHours} hours a week (never more than {s.weeklyMaxHours}). There’s no overtime or other extra pay. The only payments on top of salary are approved <Link className="link" href="/reimbursements">reimbursements</Link>: anyone can claim money spent for work with a photo of the bill or a screenshot.</li>
             <li>Hybrid team members spend at least <b>{s.officeDaysPerWeek} days a week in the office</b>; meetings, demos, events and Gamesdays count as office days. The remote team checks in as Remote.</li>
             <li>At a college, employer demo or event? Check in as <b>Meeting / Event</b> and say where. No late mark applies, but the senior sees where you were.</li>
             <li>Clock-in is open on working days only. Weekly offs and <Link className="link" href="/holidays">holidays</Link> are set by HR; no late marks on Gamesday.</li>

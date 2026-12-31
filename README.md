@@ -67,7 +67,7 @@ Zetheta is a small, mostly hybrid team. Earlier tracking (a GitHub tracker, a Wh
 1. **Lateness had no consequence.** There was no reliable record of check-in times and no rule turning lateness into leave cuts.
 2. **Nobody could see the team's day at a glance**: who is working, what they planned, what's done and what's blocked.
 
-The company also has to keep **statutory registers** (employees, attendance, leave, overtime) under the labour codes in force from 21 Nov 2025 and Maharashtra law.
+The company also has to keep **statutory registers** (employees, attendance, leave) under the labour codes in force from 21 Nov 2025 and Maharashtra law.
 
 The Daily Muster replaces all of that: **clock in → plan tasks → update as you go → write two lines → clock out**. Rules are applied automatically from the server clock, and HR gets live views, approvals and one-click CSV registers.
 
@@ -118,7 +118,9 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Weekly reviews**: set each person's weekly targets (up to 4 weeks ahead), then status + feedback
 - **Employee records**: employment details, appointment letters, profile completeness
 - **Leave types** (*Settings → Leave types*): add, rename or retire types; set days per year, a short code, whether they cover late-mark cuts and absences (in list order), whether they need notice, and a note shown when applying. Medical leave ships by default (7 days, no notice needed). LWP is built in
-- **CSV registers**: employees, muster roll, attendance, leave (one column set per type), overtime, **payroll summary**
+- **CSV registers**: employees, muster roll, attendance, leave (one column set per type), **payroll summary**
+- **Policies & manual**: one menu for policies, procedures and the employee manual (text with light formatting, or a PDF). HR adds and edits them; documents marked “must acknowledge” show a badge until each person ticks “I have read and understood”, and editing one asks everyone again. Ships with a **POSH policy and complaint procedure** (POSH Act 2013: Internal Committee, 3-month complaint window, 90-day inquiry, confidentiality, no retaliation, appeal) and the Reimbursement policy. The HR desk reminds HR to name the Internal Committee and shows who hasn’t acknowledged POSH
+- **Reimbursements**: anyone claims money spent for work with a photo of the bill, a screenshot or a PDF (shrunk in the browser, kept in the database, opened only by the claimant and HR). HR approves or rejects with a reason, then marks it paid; the claimant is notified at each step. No overtime or other extra pay
 - **Compliance tracker**: Maharashtra S&E, labour codes, MLWF, PT, ESIC, POSH, EPF… with thresholds
 - **Settings**: rules, working days, Gamesdays, festival look, birthdays, roster, sign-ups, accounts, reminders, and whether employees may add their own tasks
 - **Audit log** of every HR action
@@ -382,7 +384,7 @@ All in [`lib/rules.ts`](lib/rules.ts), covered by [`tests/rules.test.ts`](tests/
 | R8 | Each leave type has its own yearly balance. Cuts and absences consume the types marked *covers cuts*, in list order (default **casual → earned**), then **LWP**; medical leave is never used for cuts. Taking a type beyond its balance is LWP. Leave booked for later in the leave year (pending or approved) comes off the balance at once | — |
 | R9 | Leave applied ≥ 1 day ahead = planned. Types marked *no notice needed* (default: medical) are never unplanned | — |
 | R10 | Hybrid office target; Meeting/Event and Gamesday count as office | 3 days/week |
-| R11 | Overtime beyond X h/day; weekly max | 9 h · 48 h |
+| R11 | Weekly maximum hours (no overtime pay) | 48 h |
 | R12 | Holidays & Gamesdays are never absent; weekends shaded; clock-in is closed on days off (Gamesdays excepted) | Mon–Fri |
 | R13 | Nothing counts before the go-live date (screens say so) | set in Settings |
 | R14 | Past-day edits need a reason; HR approves or rejects (revert) | — |
@@ -618,7 +620,7 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 - [ ] **Audit log viewer** for HR (data is recorded, but there's no page yet)
 - [ ] **Team leave calendar** and **bulk approve** on the HR desk
 - [ ] **Assigned tasks**: comments
-- [ ] **Weekend/holiday check-ins**: decide whether to block them or record them as overtime/comp-off
+- [ ] **Weekend/holiday check-ins**: decide whether to block them or record them as comp-off
 - [ ] **Notification retries** and a delivery log (email/push are fire-and-forget today)
 - [ ] **Long-term backups**: nightly `pg_dump` to storage for the 5-year retention requirement (Neon PITR is short)
 - [ ] **iOS push** needs the app added to the Home Screen; add an in-app install prompt

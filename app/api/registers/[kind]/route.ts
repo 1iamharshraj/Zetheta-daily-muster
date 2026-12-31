@@ -4,7 +4,7 @@ import { today as getToday, getSettings, loadDays, getPeople, getAllHr, audit } 
 import { dayInfo, monthSummary, yearSummary, leaveYearStart, paidLeave, type DayInfo } from '@/lib/rules';
 import { allTypes, typeCode } from '@/lib/leave';
 import type { Settings } from '@/lib/settings';
-import { dim, dmy, hmOf, monthOf, fmtMonth } from '@/lib/time';
+import { dim, dmy, hmOf, monthOf } from '@/lib/time';
 import { profilePct } from '@/lib/profile';
 
 export const dynamic = 'force-dynamic';
@@ -49,43 +49,30 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
         ec(pe.emName, pe.emRel, pe.emPhone), ec(pe.em2Name, pe.em2Rel, pe.em2Phone), dmy(j.apptLetterDate), dmy(j.exitDate), j.exitReason,
         p.status === 'left' ? 'Left' : 'Active', profilePct(pe, !!p.photo, p.fullName).pct + '%']);
     }
-  } else if (['muster', 'attendance', 'overtime'].includes(kind)) {
+  } else if (['muster', 'attendance'].includes(kind)) {
     const days = await loadDays(inMonth.map((p) => p.id), from, to);
     if (kind === 'muster') {
       name = `Zetheta_Muster_Roll_${ym}.csv`;
-      rows = [['Employee No', 'Name', ...Array.from({ length: n }, (_, d) => String(d + 1)), 'Office/WFH/Remote/Event days', 'Leave days', 'Absent', 'Late marks', 'Half-day cuts', 'Overtime hours']];
+      rows = [['Employee No', 'Name', ...Array.from({ length: n }, (_, d) => String(d + 1)), 'Office/WFH/Remote/Event days', 'Leave days', 'Absent', 'Late marks', 'Half-day cuts']];
       for (const p of inMonth) {
         const ms = monthSummary(s, p, days.get(p.id)!, ym, today);
-        rows.push([p.empNo, p.fullName, ...ms.cells.map((c) => (c.k > today ? '' : codeOf(s, c.i))), ms.office + ms.wfh + ms.remote + ms.meeting, ms.leave, ms.absent, ms.totalMarks, ms.halfDays, ms.otHours.toFixed(2)]);
+        rows.push([p.empNo, p.fullName, ...ms.cells.map((c) => (c.k > today ? '' : codeOf(s, c.i))), ms.office + ms.wfh + ms.remote + ms.meeting, ms.leave, ms.absent, ms.totalMarks, ms.halfDays]);
       }
       rows.push([], [`Codes: P office, WFH work from home, R remote, E meeting/event, ${allTypes(s).map((t) => `${t.code} ${t.name.toLowerCase()}`).join(', ')}, HD half day, A absent, H holiday, WO weekly off, * late`]);
     } else if (kind === 'attendance') {
       name = `Zetheta_Attendance_Register_${ym}.csv`;
-      rows = [['Date', 'Employee No', 'Name', 'Status', 'In', 'Out', 'Hours', 'Overtime hours', 'Late by (min)', 'Entry', 'Remarks']];
+      rows = [['Date', 'Employee No', 'Name', 'Status', 'In', 'Out', 'Hours', 'Late by (min)', 'Entry', 'Remarks']];
       for (let d = 1; d <= n; d++) {
         const k = `${ym}-${String(d).padStart(2, '0')}`;
         if (k > today) break;
         for (const p of inMonth) {
           const r = days.get(p.id)![k], i = dayInfo(s, p, k, r, today);
           if (!r && !i.absent) continue;
-          rows.push([dmy(k), p.empNo, p.fullName, i.label + (i.leavePending ? ' (awaiting HR)' : ''), hmOf(r?.checkInAt), hmOf(r?.checkOutAt), i.hours ? i.hours.toFixed(2) : '', i.ot ? i.ot.toFixed(2) : '',
+          rows.push([dmy(k), p.empNo, p.fullName, i.label + (i.leavePending ? ' (awaiting HR)' : ''), hmOf(r?.checkInAt), hmOf(r?.checkOutAt), i.hours ? i.hours.toFixed(2) : '',
             i.late || i.severe ? i.lateMins : '', r?.checkInAt ? ({ server: 'Clock-in', manual: 'Entered by employee', hr: 'Corrected by HR' } as Record<string, string>)[r.checkInSrc || 'server'] : '',
             [r?.meetingNote, (r?.edit as { reason?: string } | null)?.reason, r?.leave?.reason, r?.spot === 'no' ? 'Spot check: not in office' : '', r?.lateExcused ? 'Late excused by HR' : ''].filter(Boolean).join('; ')]);
         }
       }
-    } else {
-      name = `Zetheta_Overtime_Register_${ym}.csv`;
-      rows = [['Date', 'Employee No', 'Name', 'In', 'Out', 'Hours worked', 'Overtime hours', 'Overtime after (h/day)']];
-      for (let d = 1; d <= n; d++) {
-        const k = `${ym}-${String(d).padStart(2, '0')}`;
-        for (const p of inMonth) {
-          const r = days.get(p.id)![k];
-          if (!r) continue;
-          const i = dayInfo(s, p, k, r, today);
-          if (i.ot > 0.01) rows.push([dmy(k), p.empNo, p.fullName, hmOf(r.checkInAt), hmOf(r.checkOutAt), i.hours.toFixed(2), i.ot.toFixed(2), s.dailyMaxHours]);
-        }
-      }
-      if (rows.length === 1) rows.push([`No overtime recorded in ${fmtMonth(ym)}`]);
     }
   } else if (kind === 'leave') {
     const fromY = leaveYearStart(s, today);
@@ -102,10 +89,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const fromY = [leaveYearStart(s, today), from].sort()[0];
     const days = await loadDays(inMonth.map((p) => p.id), fromY, to);
     name = `Zetheta_Payroll_Summary_${ym}.csv`;
-    rows = [['Employee No', 'Name', 'Days in month', 'Days worked', 'Paid leave days', 'Absent', 'Half-day cuts', 'Leave without pay (leave year to date)', 'Overtime hours', 'Monthly wages (Rs)']];
+    rows = [['Employee No', 'Name', 'Days in month', 'Days worked', 'Paid leave days', 'Absent', 'Half-day cuts', 'Leave without pay (leave year to date)', 'Monthly wages (Rs)']];
     for (const p of inMonth) {
       const d = days.get(p.id)!, ms = monthSummary(s, p, d, ym, today), yr = yearSummary(s, p, d, to < today ? to : today, +(hr.get(p.id)?.job?.openingEL || 0));
-      rows.push([p.empNo, p.fullName, n, ms.worked, paidLeave(ms), ms.absent, ms.halfDays, yr.lwp, ms.otHours.toFixed(2), hr.get(p.id)?.job?.wageMonthly || '']);
+      rows.push([p.empNo, p.fullName, n, ms.worked, paidLeave(ms), ms.absent, ms.halfDays, yr.lwp, hr.get(p.id)?.job?.wageMonthly || '']);
     }
   } else {
     return NextResponse.json({ error: 'Unknown register' }, { status: 404 });

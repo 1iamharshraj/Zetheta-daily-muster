@@ -321,6 +321,7 @@ await step('leave', async () => {
   t = await apply(L1, L1, false, 'casual', 'again'); ok('Overlapping leave is refused', /already have leave/.test(t), t);
   await go(P, '/leave');
   await P.click('main .toolbar button:has-text("Apply leave")');
+  await P.fill('.sheet input[type=date] >> nth=0', nextWorkday(istToday, 1)); // tomorrow may be a weekend
   await P.selectOption('.sheet select >> nth=1', 'medical');
   ok('Medical leave shows its note and needs no notice', /certificate/i.test(await P.textContent('.sheet')) && /doesn’t count as unplanned/.test(await P.textContent('.sheet')));
   await P.keyboard.press('Escape');
@@ -343,6 +344,7 @@ await step('attendance', async () => {
   await go(P, '/attendance');
   ok('Calendar renders a month with weekday headers', (await P.locator('.calg .wd').count()) === 7 && (await P.locator('button.cd').count()) >= 28);
   ok('KPI strip has 6 tiles', (await P.locator('.strip > div').count()) === 6);
+  if (absentDay && absentDay.slice(0, 7) !== istToday.slice(0, 7)) await go(P, `/attendance?m=${absentDay.slice(0, 7)}`); // early in the month it's last month
   ok('Absent day shown in red', absentDay && (await P.locator(`button.cd.m-absent[title^="${fmtShort(absentDay)}"]`).count()) === 1, absentDay);
   await P.click(`button.cd[title^="${fmtShort(absentDay)}"]`);
   await P.click('.sheet .edopts button:has-text("Office")');
@@ -357,12 +359,12 @@ await step('attendance', async () => {
   const cell = P.locator(`button.cd[title^="${fmtShort(absentDay)}"]`);
   ok('Edited day shows Office, ✎ and late edge', /Office/.test(await cell.textContent()) && /✎/.test(await cell.textContent()) && /late/.test(await cell.getAttribute('class')));
   const fut = nextWorkday(istToday, 3);
-  if (fut.slice(0, 7) !== istToday.slice(0, 7)) await go(P, `/attendance?m=${fut.slice(0, 7)}`); // near month end it's next month
+  await go(P, `/attendance?m=${fut.slice(0, 7)}`); // near month end it's next month; early in the month we may be on last month
   await P.click(`button.cd[title^="${fmtShort(fut)}"]`); await P.click('.sheet .edopts button:has-text("Work from home")'); await P.click('.sheet button:has-text("Save")');
   ok('Future day can be planned', /plan/.test(await toast(P)));
   await P.waitForTimeout(600);
   ok('Planned day shows "WFH · plan" (dashed)', /WFH · plan/.test(await P.locator(`button.cd[title^="${fmtShort(fut)}"]`).textContent()));
-  if (fut.slice(0, 7) !== istToday.slice(0, 7)) await go(P, '/attendance');
+  await go(P, '/attendance');
   ok('Day log table lists recorded days', (await P.locator('.tbl tbody tr').count()) > 3);
   await P.click('main a:has-text("Previous")'); await P.waitForURL(/\?m=/, { timeout: 10000 }).catch(() => {});
   ok('Previous month navigation', /\?m=/.test(P.url()));
@@ -534,7 +536,7 @@ await step('hr-team', async () => {
   await jf('Monthly wages').locator('input').fill('25000'); await jf('Employment type').locator('select').selectOption('Permanent');
   await H.click('button:has-text("Save record")'); ok('Employment details saved', /Record saved/.test(await toast(H)));
   await go(H, '/hr/records'); ok('Appointment letter shows "Issued 01-06-2025"', /Issued 01-06-2025/.test(await H.locator('tr', { hasText: 'Puneet' }).textContent()));
-  for (const k of ['employees', 'muster', 'attendance', 'leave', 'overtime', 'payroll']) {
+  for (const k of ['employees', 'muster', 'attendance', 'leave', 'payroll']) {
     const r = await H.request.get(U + '/api/registers/' + k);
     const body = await r.text();
     const cd = r.headers()['content-disposition'] || '';
@@ -571,7 +573,7 @@ await step('assign', async () => {
   ok('Completed assigned task listed as Completed', /Completed/.test(await H.locator('section:has-text("Assigned tasks") li', { hasText: 'Puneet' }).filter({ hasText: 'MoU' }).textContent()));
   await H.locator('section:has-text("Assigned tasks") li', { hasText: 'Prepare the NMIMS' }).locator('button:has-text("Withdraw")').click();
   ok('HR can withdraw an assigned task', /withdrawn/.test(await toast(H)));
-  ok('HR desk badge counts items waiting for HR', (await H.locator('.side .nb').count()) <= 1);
+  ok('HR desk badge counts items waiting for HR', (await H.locator('.side a.nv:not([href="/policies"]) .nb').count()) <= 1);
   // themes
   await H.click('.side .thsw button:has-text("Dark")'); await H.waitForTimeout(300);
   ok('Dark mode switch applies instantly', (await H.getAttribute('html', 'data-theme')) === 'dark');
@@ -1235,17 +1237,143 @@ await step('festive', async () => {
   await shot(H, '12d-team-tasks');
 });
 
+sec('12e. Reimbursements (bill photo, HR approval, paid) and no overtime');
+await step('claims', async () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await q('delete from reimbursements');
+  const P = await login('puneet@example.com', { pw: 'new-password-1' }); await closeGuide(P);
+  ok('Sidebar has Reimbursements for employees', (await P.locator('a.nv[href="/reimbursements"]').count()) > 0);
+  await go(P, '/reimbursements'); await closeGuide(P);
+  ok('Reimbursements page says there is no overtime or other extra pay', /no overtime or other extra pay/i.test(await P.locator('main').innerText()));
+  await P.click('button[name=c-new]');
+  await P.fill('input[name=c-amount]', '450'); await P.selectOption('select[name=c-cat]', 'Travel'); await P.fill('input[name=c-note]', 'Cab to the HDFC meeting');
+  ok('Claim can’t be sent without a bill', await P.locator('button[name=c-submit]').isDisabled());
+  await P.setInputFiles('input[name=c-file]', { name: 'bill.png', mimeType: 'image/png', buffer: PNG });
+  await P.waitForSelector('img.rcpt-prev', { timeout: 8000 }).catch(() => {});
+  ok('Bill photo shows a preview before sending', (await P.locator('img.rcpt-prev').count()) === 1);
+  await P.click('button[name=c-submit]');
+  const t1 = await toast(P); ok('Claim is sent to HR', /Claim for ₹450 sent to HR/.test(t1), t1);
+  await P.waitForSelector('#mine li[data-claim]', { timeout: 8000 }).catch(() => {});
+  ok('Claim is listed as waiting for HR', /Waiting for HR/.test(await P.locator('#mine').innerText()));
+  const c = await one("select id, amount_paise, status, receipt like 'data:image/jpeg;base64,%' as jpg from reimbursements where person_id = (select id from people where email='puneet@example.com')");
+  ok('Claim saved with amount in paise and the bill as a JPEG', c && c.amount_paise === 45000 && c.status === 'pending' && c.jpg, JSON.stringify({ ...c }));
+  const rr = await P.request.get(U + '/api/receipts/' + c.id);
+  ok('Claimant can open their bill', rr.status() === 200 && rr.headers()['content-type'] === 'image/jpeg', rr.status());
+  const anon = await newPage(); const ra = await anon.request.get(U + '/api/receipts/' + c.id);
+  ok('Bill can’t be opened signed out', ra.status() === 401, ra.status()); await anon.close();
+  const K = await login('khushi@example.com'); await closeGuide(K);
+  const rk = await K.request.get(U + '/api/receipts/' + c.id);
+  ok('Another employee can’t open someone else’s bill', rk.status() === 404, rk.status());
+  ok('Employees don’t see the HR review list', (await (await go(K, '/reimbursements'), K.locator('#review')).count()) === 0); await closeGuide(K);
+
+  const H = await login('krish@example.com', { role: 'hr' }); await closeGuide(H);
+  await go(H, '/hr'); await closeGuide(H); ok('HR desk to-do lists the claim', /1 reimbursement claim waiting for a decision/.test(await H.locator('main').innerText()));
+  await go(H, '/reimbursements'); await closeGuide(H);
+  const row = H.locator(`#review li[data-claim="${c.id}"]`);
+  ok('HR sees the claim with amount and name', /₹450 · .*Puneet/.test(await row.innerText()));
+  await row.locator('button[name=c-reject]').click(); await row.locator('button:has-text("Send")').click();
+  ok('Rejecting needs a reason', /Say briefly why/.test(await toast(H)));
+  await row.locator('button:has-text("Back")').click();
+  await row.locator('button[name=c-approve]').click();
+  ok('HR approves the claim', /Approved/.test(await toast(H)));
+  await H.waitForSelector(`#review li[data-claim="${c.id}"] button[name=c-paid]`, { timeout: 8000 }).catch(() => {});
+  await H.locator(`#review li[data-claim="${c.id}"] button[name=c-paid]`).click();
+  ok('HR marks it paid', /Marked as paid/.test(await toast(H)));
+  const c2 = await one('select status, decided_by, paid_at from reimbursements where id=$1', [c.id]);
+  ok('Claim is paid, with who decided recorded', c2.status === 'paid' && !!c2.decided_by && !!c2.paid_at, JSON.stringify({ ...c2 }));
+  await go(P, '/reimbursements'); await closeGuide(P);
+  ok('Employee sees the claim as paid and the total paid to them', /Paid/.test(await P.locator('#mine').innerText()) && /₹450\s*Paid to you/.test(await P.locator('.strip').innerText()));
+
+  // Withdraw a second claim.
+  await P.click('button[name=c-new]');
+  await P.fill('input[name=c-amount]', '1,299.50'); await P.selectOption('select[name=c-cat]', 'Internet / phone'); await P.fill('input[name=c-note]', 'Mobile data top-up');
+  await P.setInputFiles('input[name=c-file]', { name: 'shot.png', mimeType: 'image/png', buffer: PNG });
+  await P.waitForSelector('img.rcpt-prev', { timeout: 8000 }).catch(() => {});
+  await P.click('button[name=c-submit]'); ok('Amount with comma and paise is accepted', /₹1,299\.50/.test(await toast(P)));
+  await P.waitForSelector('#mine li:has-text("Withdraw")', { timeout: 8000 }).catch(() => {});
+  await P.locator('#mine button:has-text("Withdraw")').first().click();
+  ok('Employee can withdraw a claim HR hasn’t decided', /Claim withdrawn/.test(await toast(P)));
+
+  // HR can't decide their own claim.
+  await go(H, '/reimbursements'); await closeGuide(H); await H.click('button[name=c-new]');
+  await H.fill('input[name=c-amount]', '200'); await H.selectOption('select[name=c-cat]', 'Courier'); await H.fill('input[name=c-note]', 'Courier of documents');
+  await H.setInputFiles('input[name=c-file]', { name: 'b.png', mimeType: 'image/png', buffer: PNG });
+  await H.waitForSelector('img.rcpt-prev', { timeout: 8000 }).catch(() => {});
+  await H.click('button[name=c-submit]'); await toast(H);
+  const own = await one("select id from reimbursements where person_id = (select id from people where email='krish@example.com') order by id desc limit 1");
+  await H.waitForSelector(`#review li[data-claim="${own.id}"]`, { timeout: 8000 }).catch(() => {});
+  const ownRow = H.locator(`#review li[data-claim="${own.id}"]`);
+  ok('HR can’t approve their own claim', (await ownRow.locator('button[name=c-approve]').count()) === 0 && /Another HR person decides/.test(await ownRow.innerText()));
+
+  await go(P, '/rules'); await closeGuide(P);
+  const rules = await P.locator('main').innerText();
+  ok('Rules: no overtime pay, reimbursements are the only extra', /no overtime or other extra pay/i.test(rules) && !/twice the normal rate/.test(rules));
+  await go(H, '/team/' + (await one("select id from people where email='puneet@example.com'")).id); await closeGuide(H);
+  ok('Person page has no overtime figure', !/Overtime/.test(await H.locator('main').innerText()));
+  await q('delete from reimbursements');
+});
+
+sec('12f. Policies, procedures, employee manual and POSH');
+await step('policies', async () => {
+  await q("delete from policy_acks"); await q("delete from policies where slug not in ('posh', 'reimbursement')");
+  const poshBody = (await one("select body from policies where slug='posh'")).body;
+  await q("update policies set version=1, archived=false, must_ack=true where slug='posh'");
+  const P = await login('puneet@example.com', { pw: 'new-password-1' }); await closeGuide(P);
+  ok('Sidebar shows 1 policy to acknowledge', (await P.locator('a.nv[href="/policies"] .nb').first().textContent().catch(() => '')) === '1');
+  await go(P, '/policies'); await closeGuide(P);
+  const list = await P.locator('main').innerText();
+  ok('Policies lists POSH (please acknowledge), Reimbursement policy and the attendance rules', /Prevention of Sexual Harassment/.test(list) && /Please acknowledge/.test(list) && /Reimbursement Policy/.test(list) && /Attendance & daily reporting rules/.test(list));
+  ok('Employee manual section is there (empty for now)', /Employee manual/.test(list) && /hasn’t been added yet/.test(list));
+  ok('Employees can’t add documents', (await P.locator('button[name=p-new]').count()) === 0);
+  await go(P, '/policies/posh'); await closeGuide(P);
+  const posh = await P.locator('main').innerText();
+  ok('POSH policy covers the committee, how to complain, timelines and protections', /Internal Committee/.test(posh) && /within 3 months/.test(posh) && /within 90 days/.test(posh) && /Confidentiality/.test(posh) && /No retaliation/.test(posh) && /interns and trainees/.test(posh));
+  ok('POSH headings and lists are formatted', (await P.locator('.md h3').count()) >= 10 && (await P.locator('.md ol li').count()) >= 5);
+  ok('Acknowledge needs the "I have read" tick first', await P.locator('button[name=p-ackbtn]').isDisabled());
+  await P.check('input[name=p-sure]'); await P.click('button[name=p-ackbtn]');
+  ok('Employee acknowledges POSH', /acknowledgement is recorded/.test(await toast(P)));
+  await P.waitForSelector('main .note:has-text("You acknowledged this version")', { timeout: 8000 }).catch(() => {});
+  ok('Page shows it was acknowledged, badge is gone', /You acknowledged this version/.test(await P.locator('main').innerText()) && (await P.locator('a.nv[href="/policies"] .nb').count()) === 0);
+
+  const H = await login('krish@example.com', { role: 'hr' }); await closeGuide(H);
+  await go(H, '/hr'); await closeGuide(H);
+  const desk = await H.locator('main').innerText();
+  ok('HR desk reminds to name the POSH Internal Committee', /POSH policy: name the Internal Committee/.test(desk));
+  ok('HR desk counts who hasn’t acknowledged POSH', /haven’t acknowledged the POSH policy/.test(desk));
+  await go(H, '/policies/posh'); await closeGuide(H);
+  ok('HR sees who has and hasn’t acknowledged', /Not yet:/.test(await H.locator('#acks').innerText()) && /Puneet/.test(await H.locator('#acks').innerText()));
+  await H.click('button[name=p-edit]');
+  await H.fill('textarea[name=p-body]', poshBody.replaceAll('[to be named by HR]', 'Test Member').replace('[IC email, to be added by HR]', 'ic@example.com'));
+  await H.click('button[name=p-save]');
+  ok('Editing POSH asks everyone to acknowledge again', /acknowledge the new version/.test(await toast(H)));
+  ok('POSH is now version 2', (await one("select version from policies where slug='posh'")).version === 2);
+  await go(H, '/hr'); await closeGuide(H); ok('Committee reminder is gone once names are filled in', !/name the Internal Committee/.test(await H.locator('main').innerText()));
+  await go(P, '/home'); await closeGuide(P); ok('Employee is asked again after the change', (await P.locator('a.nv[href="/policies"] .nb').first().textContent().catch(() => '')) === '1');
+
+  await go(H, '/policies'); await closeGuide(H); await H.click('button[name=p-new]');
+  await H.fill('input[name=p-title]', 'Employee Handbook'); await H.selectOption('select[name=p-kind]', 'manual');
+  await H.fill('input[name=p-summary]', 'How we work');
+  await H.fill('textarea[name=p-body]', '## Welcome\nWe are **glad** you are here.\n- First item\n- Second item\n<script>window.__x=1</script>');
+  await H.click('button[name=p-save]'); await toast(H);
+  await H.waitForURL(/\/policies\/employee-handbook/, { timeout: 10000 }).catch(() => {});
+  ok('HR adds the employee manual and lands on it', /\/policies\/employee-handbook/.test(H.url()));
+  ok('Manual text is formatted, and HTML is shown as text, not run', (await H.locator('.md h3:has-text("Welcome")').count()) === 1 && (await H.locator('.md b:has-text("glad")').count()) === 1 && (await H.locator('.md ul li').count()) === 2 && /<script>/.test(await H.locator('.md').innerText()) && !(await H.evaluate(() => window.__x)));
+  await go(P, '/policies'); await closeGuide(P); ok('Manual shows under Employee manual for everyone', /Employee Handbook/.test(await P.locator('#manual').innerText()));
+  await q("delete from policy_acks"); await q("delete from policies where slug not in ('posh', 'reimbursement')");
+  await q("update policies set body=$1, version=1 where slug='posh'", [poshBody]);
+});
+
 sec('13. Phone layout (390px) and timings');
 await step('mobile', async () => {
   const m = await login('puneet@example.com', { pw: 'new-password-1', width: 390 });
-  for (const u of ['/home', '/attendance', '/leave', '/goals', '/requests', '/rules', '/profile']) {
+  for (const u of ['/home', '/attendance', '/leave', '/goals', '/requests', '/reimbursements', '/policies', '/policies/posh', '/rules', '/profile']) {
     await go(m, u);
     const sw = await m.evaluate(() => document.documentElement.scrollWidth);
     ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`);
     await shot(m, 'mobile' + u.replace(/\//g, '-'));
   }
   ok('Bottom bar visible on phones', await m.locator('.bnav').isVisible());
-  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (7 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 7 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
+  await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (9 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 9 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
   const hm = await login('krish@example.com', { role: 'hr', width: 390 });
   for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
 });

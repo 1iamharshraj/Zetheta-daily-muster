@@ -66,6 +66,11 @@ export default async function HrDesk() {
         (x.action in ('password.reset', 'password.change') and x.actor_id = r.target_id)))`)).rows
     .map((r) => byId.get(r.target_id)).filter(Boolean).map((p) => shortName(p!.fullName));
   const pend = all.filter((p) => p.status === 'pending').length;
+  const [{ claims, unpaid }] = (await db.execute<{ claims: number; unpaid: number }>(sql`select count(*) filter (where status = 'pending')::int as claims, count(*) filter (where status = 'approved')::int as unpaid from reimbursements`)).rows;
+  // POSH: the Internal Committee must be named in the policy, and everyone must acknowledge it.
+  const posh = (await db.execute<{ unnamed: boolean; missing: number }>(sql`select p.body ilike '%[to be named by HR]%' or p.body ilike '%[IC email%' as unnamed,
+      (select count(*)::int from people x where x.status = 'active' and not exists (select 1 from policy_acks a where a.policy_id = p.id and a.person_id = x.id and a.version = p.version)) as missing
+    from policies p where p.slug = 'posh' and not p.archived`)).rows[0];
   const noAppt = ppl.filter((p) => !hrAll.get(p.id)?.job?.apptLetterDate).length;
   const incomplete = ppl.filter((p) => profilePct(hrAll.get(p.id)?.personal, !!p.photo, p.fullName).pct < 100).length;
   const notIn = ppl.filter((p) => !p.hasAccount).length;
@@ -73,6 +78,10 @@ export default async function HrDesk() {
     [resets.length, `${resets.length === 1 ? 'person' : 'people'} asked for a password reset (${resets.join(', ')}). Reset under Accounts`, '/hr/settings#accounts'],
     [pend, `new registration${pend === 1 ? '' : 's'} to confirm`, '/hr/settings#pending'],
     [requests.length, `leave request${requests.length === 1 ? '' : 's'} waiting for a decision`, '#requests'],
+    [claims, `reimbursement claim${claims === 1 ? '' : 's'} waiting for a decision`, '/reimbursements#review'],
+    [unpaid, `approved reimbursement${unpaid === 1 ? '' : 's'} not yet paid`, '/reimbursements#review'],
+    [posh?.unnamed ? 1 : 0, 'POSH policy: name the Internal Committee members and contact (Edit the policy)', '/policies/posh'],
+    [posh?.missing || 0, `${posh?.missing === 1 ? 'person hasn’t' : 'people haven’t'} acknowledged the POSH policy`, '/policies/posh#acks'],
     [noAppt, `${noAppt === 1 ? 'employee' : 'employees'} without an appointment letter recorded`, '/hr/records'],
     [incomplete, `${incomplete === 1 ? 'employee' : 'employees'} with an incomplete profile`, '/hr/records'],
     [notIn, `${notIn === 1 ? 'employee' : 'employees'} not signed in yet`, '/hr/settings#accounts'],
