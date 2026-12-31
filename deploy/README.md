@@ -6,14 +6,14 @@ Muster runs on one Compute Engine VM. Postgres runs on the same VM, so employee 
 |---|---|
 | Project | `zetheta-muster` (billing: Zetheta Algorithms Private Limited) |
 | VM | `muster`, e2-small, `asia-south1-a` (Mumbai), Debian 12, 30 GB disk, 2 GB swap |
-| Address | static IP `8.231.65.17` → https://8-231-65-17.sslip.io |
+| Address | **https://muster.zetheta.online** (Cloudflare DNS, proxied) → static IP `8.231.65.17` |
 | On the VM | `/opt/muster`: `docker-compose.yml`, `Caddyfile`, `backup.sh`, `.env` (secrets, mode 600), `src/` (app code), `backups/` |
 
 ## What runs
 
 ```mermaid
 flowchart LR
-  U[Browser] -->|HTTPS 443| C[Caddy<br/>auto TLS]
+  U[Browser] -->|HTTPS| CF[Cloudflare proxy] -->|HTTPS 443| C[Caddy]
   C --> A[app<br/>next start :3000]
   A --> D[(Postgres 18<br/>volume pgdata)]
   K[cron on VM<br/>every 5 min] -->|/api/cron/reminders| A
@@ -22,7 +22,8 @@ flowchart LR
 
 - **db**: `postgres:18-alpine`. Data lives in the Docker volume `pgdata`. Port 5432 isn't published, so only the app can reach it.
 - **app**: built from `src/` with the repo's `Dockerfile`. It applies new migrations on start.
-- **caddy**: gets and renews the HTTPS certificate on its own.
+- **caddy**: serves HTTPS to Cloudflare with its own internal certificate. Cloudflare's SSL mode must be **Full**.
+- **Firewall**: ports 80/443 accept only Cloudflare's IP ranges (rule `allow-web`). SSH (22) is open for key-only login.
 
 ## Server `.env`
 
@@ -63,6 +64,12 @@ docker compose exec db psql -U muster muster
 docker compose exec -T db pg_restore -U muster -d muster --clean --if-exists < backups/muster-YYYY-MM-DD.dump   # restore
 ```
 
-## Custom domain later
+## Domain
 
-Point an A record, for example `muster.zetheta.com`, at `8.231.65.17`. Then set `DOMAIN` and `APP_URL` in `.env` and run `docker compose up -d`. Caddy gets a certificate for the new name. Everyone then has to sign in and turn notifications on again, because cookies and push are tied to the address.
+`muster.zetheta.online` is an A record in Cloudflare (zetheta.online zone) pointing at `8.231.65.17`, **proxied**, with SSL mode **Full**. To change it, set `DOMAIN` and `APP_URL` in `.env`, then run `docker compose up -d --force-recreate caddy app`. Also update `MOVED_TO` in `next.config.ts`, which is the address the old Vercel link forwards to. Everyone then has to sign in and turn notifications on again, because cookies and push are tied to the address.
+
+If Cloudflare's IP list changes, update the firewall from https://www.cloudflare.com/ips-v4:
+
+```sh
+gcloud compute firewall-rules update allow-web --project zetheta-muster --source-ranges "$(curl -s https://www.cloudflare.com/ips-v4 | paste -sd, -)"
+```

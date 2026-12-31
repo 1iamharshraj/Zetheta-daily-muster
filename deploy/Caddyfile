@@ -1,4 +1,8 @@
+# The site sits behind Cloudflare's proxy (orange cloud, SSL mode "Full").
+# Cloudflare shows visitors its own certificate; Caddy encrypts the Cloudflare → server leg
+# with its own internal certificate. The firewall only lets Cloudflare reach ports 80/443.
 {$DOMAIN} {
+	tls internal
 	encode zstd gzip
 	reverse_proxy app:3000
 }
