@@ -35,7 +35,7 @@ Keys: `CRON_SECRET`, `DATA_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_
 From the repo on your Mac:
 
 ```sh
-COPYFILE_DISABLE=1 git ls-files | grep -v -E '^(deploy/|e2e/|tests/)' | tar czf /tmp/src.tgz -T -
+COPYFILE_DISABLE=1 git ls-files | grep -v -E '^(deploy/|e2e/|tests/)' | tar --no-xattrs -czf /tmp/src.tgz -T -
 scp -i ~/.ssh/muster_gce /tmp/src.tgz deploy@8.231.65.17:/opt/muster/
 ssh -i ~/.ssh/muster_gce deploy@8.231.65.17 \
   'cd /opt/muster && rm -rf src && mkdir src && tar xzf src.tgz -C src && rm src.tgz && docker compose up -d --build app'
