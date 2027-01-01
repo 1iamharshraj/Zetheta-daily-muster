@@ -109,7 +109,9 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 ### 🧑‍💼 For HR & superadmins
 - **Team overview** (live): who's in, late, missing or on leave; rings; filters; *Needs your attention*
 - **Attendance sheet** (muster roll): people × days, late marks, ½-day flags, output totals, copy to Google Sheets
-- **HR desk**: approve/reject leave with a comment, review past-day edits (reject = revert), convert absences, balances, HR to-do
+- **HR desk**: a short inbox. Count tiles (leave to decide, attendance edits, claims, on leave today, absences) that open their page, a *Needs a decision* list, who's off this week, and records to complete
+- **Team leave** (HR): tabs for *Requests* (approve/reject with a comment), *Upcoming & absences* (convert an absence to approved leave) and *Balances*
+- **Attendance edits** and **Claims** (HR): one page each for past-day edits (reject = revert) and reimbursement claims. Every HR page that needs action has its own count in the menu
 - **Assign tasks and meetings** to one person or many, with an optional **time slot** (from/to), **meeting link** (Meet, Zoom, Teams… shown as a *Join* button), **note** and **reminder** (at start, 5/10/15/30/60 min before); track status, withdraw **Repeat every working day** (e.g. a daily standup) until a chosen date; it shows once in the tracker, and *Stop repeating* ends it from that day on. Meetings and timed slots stay on their own day and never carry over.
 - **Team tasks**: everyone's tasks for any day as a board or a list, sorted by priority, filter by person, edit a task's wording, priority or note and move its status (audited), assign from the same page
 - **Clock someone in or out** from Team overview (forgot, no phone…): pick where they're working and the time; late marks follow the usual rules, the person is notified, and the day shows it was done by HR
@@ -120,9 +122,10 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 - **Leave types** (*Settings → Leave types*): add, rename or retire types; set days per year, a short code, whether they cover late-mark cuts and absences (in list order), whether they need notice, and a note shown when applying. Medical leave ships by default (7 days, no notice needed). LWP is built in
 - **CSV registers**: employees, muster roll, attendance, leave (one column set per type), **payroll summary**
 - **Policies & manual**: one menu for policies, procedures and the employee manual (text with light formatting, or a PDF). HR adds and edits them; documents marked “must acknowledge” show a badge until each person ticks “I have read and understood”, and editing one asks everyone again. Ships with a **POSH policy and complaint procedure** (POSH Act 2013: Internal Committee, 3-month complaint window, 90-day inquiry, confidentiality, no retaliation, appeal) and the Reimbursement policy. The HR desk reminds HR to name the Internal Committee and shows who hasn’t acknowledged POSH
-- **Reimbursements**: anyone claims money spent for work with a photo of the bill, a screenshot or a PDF (shrunk in the browser, kept in the database, opened only by the claimant and HR). HR approves or rejects with a reason, then marks it paid; the claimant is notified at each step. No overtime or other extra pay
+- **Reimbursements**: anyone claims money spent for work with a photo of the bill, a screenshot or a PDF (shrunk in the browser, kept in the database, opened only by the claimant and HR). HR approves or rejects with a reason on the *Claims* page, then marks it paid; the claimant is notified at each step. No overtime or other extra pay
 - **Compliance tracker**: Maharashtra S&E, labour codes, MLWF, PT, ESIC, POSH, EPF… with thresholds
-- **Settings**: rules, working days, Gamesdays, festival look, birthdays, roster, sign-ups, accounts, reminders, and whether employees may add their own tasks
+- **Settings**: tabs for *Rules & reminders* (hours, working days, Gamesdays, festival look, birthdays, memes, own tasks, reminder channels), *Leave types*, *Team* (roster and new sign-ups) and *Accounts*
+- **My profile**: tabs for *Personal details*, *Bank & IDs* and *Password & reminders*; HR's employee record has the same *Bank & IDs* tab
 - **Audit log** of every HR action
 
 </td></tr>
@@ -135,7 +138,7 @@ The Daily Muster replaces all of that: **clock in → plan tasks → update as y
 | Home (light) | Team overview (dark) |
 |---|---|
 | ![Home](docs/screenshots/home-light.jpg) | ![Team overview](docs/screenshots/team-dark.jpg) |
-| **HR desk: approvals & assigned tasks** | **Attendance sheet (muster roll)** |
+| **HR desk** | **Attendance sheet (muster roll)** |
 | ![HR desk](docs/screenshots/hr-desk.jpg) | ![Sheet](docs/screenshots/sheet-dark.jpg) |
 | **My attendance: calendar & day editor** | **My profile: register of employees** |
 | ![Attendance](docs/screenshots/attendance.jpg) | ![Profile](docs/screenshots/profile.jpg) |
@@ -470,7 +473,7 @@ flowchart LR
 3. **Reminders and backups.** Cron on the VM calls `/api/cron/reminders` every 5 minutes (07:30–22:30 IST) and dumps the database nightly. The disk also has a daily snapshot.
 4. **Push notifications** (optional). Run `npx web-push generate-vapid-keys`, then set the three VAPID variables.
 5. **Email** (optional). Set the SMTP variables, e.g. a Google Workspace app password.
-6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules* (go-live date) and *Holidays*, and adds emails for anyone who'll sign in with one.
+6. **First run.** A superadmin signs in as **HR**, checks *Settings → Rules & reminders* (go-live date) and *Holidays*, and adds emails for anyone who'll sign in with one.
 
 ---
 
@@ -500,7 +503,7 @@ App-level settings (hours, grace, leave, holidays, working days, reminder channe
 | HR lost their phone | A superadmin uses *Reset 2-step*; they scan a new QR at the next HR sign-in |
 | Someone leaves | Untick **Active** in *Settings → Team* (history is kept; sign-in is blocked) |
 | Give HR access | Superadmin: *Settings → Team → More → HR access* |
-| Change rules | *Settings → Rules* (changes don't rewrite past late marks) |
+| Change rules | *Settings → Rules & reminders* (changes don't rewrite past late marks) |
 | Change holidays | *Holidays → Edit holidays* |
 | Monthly registers | *Employee records* or *Compliance* → download CSVs |
 | Check reminders ran | GitHub → *Actions → Reminders* (JSON lists who was reminded) |
@@ -618,7 +621,7 @@ The PRD targets (first load < 3 s on 4G, team overview < 2 s) are comfortably wi
 **Improvements found during testing**
 - [ ] **Sign-in rate limiting** per account/IP (today: 1 s delay per failed attempt)
 - [ ] **Audit log viewer** for HR (data is recorded, but there's no page yet)
-- [ ] **Team leave calendar** and **bulk approve** on the HR desk
+- [ ] **Team leave calendar** and **bulk approve** on Team leave
 - [ ] **Assigned tasks**: comments
 - [ ] **Weekend/holiday check-ins**: decide whether to block them or record them as comp-off
 - [ ] **Notification retries** and a delivery log (email/push are fire-and-forget today)

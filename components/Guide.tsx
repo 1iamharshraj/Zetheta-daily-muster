@@ -25,7 +25,10 @@ export function Guide({ autoOpen, s, hr, remote }: { autoOpen: boolean; s: Setti
       <p className="muted">It takes under two minutes a day.</p>
       {hr && (<>
         <h3>HR pages</h3><ul>
-          <li><b>HR desk</b>: assign tasks, approve leave, accept attendance edits, check balances and the HR to-do list.</li>
+          <li><b>HR desk</b>: what’s waiting for you, who’s off this week, and records to complete.</li>
+          <li><b>Team leave</b>, <b>Attendance edits</b> and <b>Claims</b>: one page each, with a count in the menu. Leave has tabs for requests, upcoming leave and absences, and balances.</li>
+          <li><b>Team tasks</b>: assign tasks and meetings and see everyone’s progress.</li>
+          <li><b>Settings</b>: tabs for Rules &amp; reminders, Leave types, Team (and new registrations) and Accounts.</li>
           <li><b>Team</b> (HR only): who’s working right now, the attendance sheet, and Weekly reviews, where you set each person’s targets and give feedback.</li>
           <li><b>Employee records</b>: the register of employees; add employment details and appointment-letter dates.</li>
           <li><b>Attendance sheet</b> and <b>Compliance</b>: monthly registers to download, and the statutory checklist.</li>

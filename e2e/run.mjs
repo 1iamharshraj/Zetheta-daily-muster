@@ -291,7 +291,7 @@ await step('day', async () => {
   await P.fill('.sheet textarea', 'Posted 3 updates, messaged 20 students. Waiting on NMIMS TPO.'); await P.click('.sheet button.btn.primary');
   ok('Clock out with summary', /Clocked out/.test(await toast(P)));
   await P.waitForSelector('.meme', { timeout: 5000 }).catch(() => {});
-  ok('Clocking out shows a meme (on time: coat and out; early: SpongeBob)', (await P.locator('.meme[data-meme="out"], .meme[data-meme="early"]').count()) === 1);
+  ok('Clocking out shows a meme (on time, early, or 2+ hours late depending on the hour)', (await P.locator('.meme[data-meme="out"], .meme[data-meme="early"], .meme[data-meme="lateOut"]').count()) === 1);
   await P.waitForSelector('.clock .eyebrow:has-text("Day complete")'); ok('Day complete card shows hours and in/out', /Out/.test(await P.textContent('.clock')));
   await P.click('button:has-text("View or edit today’s summary")'); await P.fill('.sheet textarea', 'Posted 3 updates, messaged 20 students. NMIMS call moved to Monday.'); await P.click('.sheet button:has-text("Save summary")');
   ok('Summary can be edited after clock out', /Summary saved/.test(await toast(P)));
@@ -441,6 +441,8 @@ await step('profile', async () => {
   ok('Employment details are read-only (locks)', (await P.locator('.rov .lk').count()) >= 10);
   await fl('Full name').locator('input').fill('Dr. Puneet Rao'); await P.click('main button:has-text("Save profile")'); await toast(P); await P.waitForTimeout(800);
   ok('AC11: title kept in display name ("Dr. Puneet")', (await P.textContent('.side .sb-me b')) === 'Dr. Puneet');
+  await P.click('.subnav a:has-text("Password & reminders")'); await P.waitForURL(/\/profile\/security/);
+  ok('Profile tabs: Password & reminders is its own page', (await P.locator('.subnav a[aria-current=page]').textContent()) === 'Password & reminders');
   await P.fill('input[name=current]', 'nope'); await P.fill('input[name=password]', 'new-password-1'); await P.click('button:has-text("Change password")');
   await P.waitForSelector('.err'); ok('Change password needs the current one', /current password/.test(await P.textContent('.err')));
   await P.fill('input[name=current]', 'muster-dev-1'); await P.fill('input[name=password]', 'new-password-1'); await P.click('button:has-text("Change password")');
@@ -454,7 +456,7 @@ sec('7. Privacy: employees see only their own data');
 await step('privacy', async () => {
   await go(P, '/home');
   ok('No Team section in an employee’s menu', (await P.locator('.side .ng:text-is("Team")').count()) === 0 && (await P.locator('.side a[href="/team"], .side a[href="/sheet"], .side a[href="/reviews"]').count()) === 0);
-  for (const u of ['/team', '/sheet', '/reviews', `/team/${ids.Krish}`, '/hr', '/hr/records', '/hr/settings', '/hr/compliance', `/hr/records/${ids.Krish}`]) {
+  for (const u of ['/team', '/sheet', '/reviews', `/team/${ids.Krish}`, '/hr', '/hr/leave', '/hr/leave/upcoming', '/hr/leave/balances', '/hr/edits', '/hr/claims', '/hr/records', '/hr/settings', '/hr/settings/team', '/hr/settings/accounts', '/hr/compliance', `/hr/records/${ids.Krish}`, `/hr/records/${ids.Krish}/bank`]) {
     await go(P, u); ok(`Employee is kept out of ${u}`, P.url().endsWith('/home'), P.url());
   }
   const r = await P.request.get(U + '/api/registers/employees'); ok('AC7: employee gets 403 from registers', r.status() === 403);
@@ -463,36 +465,45 @@ await step('privacy', async () => {
   await shot(P, 'employee-menu');
 });
 
-sec('8. HR: desk, approvals, edits, absences');
+sec('8. HR: desk, team leave, attendance edits');
 let H;
 await step('hr-desk', async () => {
   H = await login('krish@example.com', { role: 'hr' }); await closeGuide(H);
   ok('Logged in as HR', (await H.textContent('.rolesw b')) === 'HR');
   await go(H, '/hr');
-  ok('HR desk KPI strip (4 tiles) and HR to-do', (await H.locator('.strip > div').count()) === 4 && /HR to-do/.test(await H.textContent('main')));
+  const tileN = async (label) => +(await H.locator('.strip.tiles .tile', { hasText: label }).locator('b').textContent());
+  ok('HR desk: 5 count tiles that link to their pages, and the "Needs a decision" list', (await H.locator('.strip.tiles a.tile').count()) === 5 && /Needs a decision/.test(await H.textContent('main')));
+  ok('HR desk no longer lists leave requests, edits or balances itself', (await H.locator('#requests, #edits').count()) === 0 && !/Leave balances/.test(await H.textContent('main')));
   ok('Forgot-password requests show on the HR to-do list, by name', /password reset \(Kavi\)/.test(await H.textContent('main')), (await H.textContent('main')).match(/[^.]*password reset[^.]*/)?.[0]);
-  const up0 = +(await H.locator('.strip > div', { hasText: 'Leave in the next 60 days' }).locator('b').textContent());
+  const lv0 = await tileN('Leave to decide');
+  const sideLeave = +(await H.locator('.side a.nv[href="/hr/leave"] .nb').textContent().catch(() => '0'));
+  ok('Team leave menu item shows the same count as the desk tile', sideLeave === lv0, `${sideLeave} vs ${lv0}`);
+  await H.click('.strip.tiles .tile:has-text("Leave to decide")'); await H.waitForURL(/\/hr\/leave$/);
+  ok('Leave tile opens the Team leave page on the Requests tab', (await H.locator('.subnav a[aria-current=page]').textContent()).startsWith('Requests'));
   const req = H.locator('#requests li', { hasText: 'Family wedding' });
   ok('Multi-day request shows as one row', (await req.count()) >= 1 && /3 working days/.test(await req.first().textContent()), await req.first().textContent());
   await req.first().locator('input').fill('Enjoy the wedding'); await req.first().locator('button:has-text("Approve")').click();
   ok('Approve leave with comment', /approved/i.test(await toast(H)));
   await H.waitForTimeout(500);
-  const up1 = +(await H.locator('.strip > div', { hasText: 'Leave in the next 60 days' }).locator('b').textContent());
-  ok('HR desk counts update straight after approving', up1 > up0, `${up0} → ${up1}`);
+  const lv1 = +((await H.locator('.side a.nv[href="/hr/leave"] .nb').textContent().catch(() => '0')) || 0);
+  ok('Menu count drops straight after approving', lv1 === lv0 - 1, `${lv0} → ${lv1}`);
   const st = await q("select status, hr_comment from leaves where person_id=$1 and date between $2 and $3", [ids.Puneet, L1, L2]);
   ok('All days of the request approved with the comment', st.length === 3 && st.every((x) => x.status === 'approved' && x.hr_comment === 'Enjoy the wedding'));
-  await go(H, '/hr');
-  const ed = H.locator('section:has-text("Attendance edits to review") li', { hasText: 'Puneet' });
-  ok('Past-day edit listed with reason', (await ed.count()) === 1 && /Forgot to clock in/.test(await ed.textContent()));
+  await go(H, '/hr/edits');
+  const ed = H.locator('#edits li', { hasText: 'Puneet' });
+  ok('Attendance edits page lists the past-day edit with reason', (await ed.count()) === 1 && /Forgot to clock in/.test(await ed.textContent()));
   await ed.locator('button:has-text("Accept")').click(); ok('Edit accepted', /accepted/.test(await toast(H)));
+  await go(H, '/hr/leave/upcoming');
+  ok('Upcoming & absences tab shows the approved wedding leave', (await H.locator('section:has-text("Upcoming leave") li', { hasText: 'Puneet' }).count()) >= 3);
   const abs = H.locator('section:has-text("Unplanned leave") li', { hasText: 'Absent' }).first();
   if (await abs.count()) { await abs.locator('button:has-text("Mark approved leave")').click(); ok('Absence converted to approved leave', /approved leave/.test(await toast(H))); }
-  ok('Leave balances table', (await H.locator('section:has-text("Leave balances") tbody tr').count()) >= 15);
+  await go(H, '/hr/leave/balances');
+  ok('Balances tab: leave balances table', (await H.locator('section:has-text("Leave balances") tbody tr').count()) >= 15);
   const p = await login('puneet@example.com', { pw: 'new-password-1' }); await go(p, '/leave');
   ok('Employee sees Approved + HR comment', /Approved/.test(await p.textContent('main')) && /Enjoy the wedding/.test(await p.textContent('main')));
   // reject flow
   await p.click('main .toolbar button:has-text("Apply leave")'); await p.fill('.sheet input[type=date] >> nth=0', LH); await p.click('.sheet button:has-text("Apply leave")'); await toast(p);
-  await go(H, '/hr'); const r2 = H.locator('#requests li', { hasText: 'Puneet' }).first();
+  await go(H, '/hr/leave'); const r2 = H.locator('#requests li', { hasText: 'Puneet' }).first();
   await r2.locator('input').fill('Quarter-end, please move it'); await r2.locator('button:has-text("Reject")').click();
   ok('Reject leave', /rejected/i.test(await toast(H)));
   await go(p, '/leave'); ok('Employee sees Rejected with reason', /Rejected/.test(await p.textContent('main')) && /Quarter-end/.test(await p.textContent('main')));
@@ -553,7 +564,9 @@ await step('hr-team', async () => {
 sec('9b. Task assignment and themes');
 await step('assign', async () => {
   await go(H, '/hr');
-  const card = H.locator('#assign');
+  ok('HR desk no longer shows the assign form or assigned list', (await H.locator('#assign').count()) === 0 && !/Assigned tasks/.test(await H.textContent('main')));
+  await go(H, '/tasks'); await H.click('button:has-text("+ Assign a task")');
+  const card = H.locator('.sheet #assign');
   await card.locator('input[type=text]').fill('Send the MoU draft to Axis Capital');
   await card.locator('label', { hasText: 'Puneet' }).locator('input').check();
   await card.locator('label', { hasText: 'Khushi' }).locator('input').check();
@@ -567,13 +580,14 @@ await step('assign', async () => {
   ok('Assigned task shows on the employee’s list with "from Krish"', (await row.count()) === 1 && /from Krish/.test(await row.textContent()));
   ok('Employee can’t delete an assigned task', (await row.locator('button.x').count()) === 0);
   await row.locator('select').selectOption('done'); await p.waitForTimeout(900);
-  await go(H, '/hr');
-  ok('HR sees the employee’s status on the assigned task', /1 open · 0 done|open/.test(await H.textContent('section:has-text("Assigned tasks")')) && (await H.locator('section:has-text("Assigned tasks") li', { hasText: 'Prepare the NMIMS' }).count()) === 1);
-  await H.click('section:has-text("Assigned tasks") button:has-text("Show done")');
-  ok('Completed assigned task listed as Completed', /Completed/.test(await H.locator('section:has-text("Assigned tasks") li', { hasText: 'Puneet' }).filter({ hasText: 'MoU' }).textContent()));
-  await H.locator('section:has-text("Assigned tasks") li', { hasText: 'Prepare the NMIMS' }).locator('button:has-text("Withdraw")').click();
+  await go(H, `/team/${ids.Puneet}`);
+  const AL = 'section:has-text("Tasks assigned to")';
+  ok('HR sees the employee’s status on the assigned task', /open/.test(await H.textContent(AL)) && (await H.locator(`${AL} li`, { hasText: 'Prepare the NMIMS' }).count()) === 1);
+  await H.click(`${AL} button:has-text("Show done")`);
+  ok('Completed assigned task listed as Completed', /Completed/.test(await H.locator(`${AL} li`, { hasText: 'MoU' }).textContent()));
+  await H.locator(`${AL} li`, { hasText: 'Prepare the NMIMS' }).locator('button:has-text("Withdraw")').click();
   ok('HR can withdraw an assigned task', /withdrawn/.test(await toast(H)));
-  ok('HR desk badge counts items waiting for HR', (await H.locator('.side a.nv:not([href="/policies"]) .nb').count()) <= 1);
+  ok('Menu badges sit on the page that needs action, not on HR desk', (await H.locator('.side a.nv[href="/hr"] .nb').count()) === 0 && (await H.locator('.side a.nv .nb').evaluateAll((els) => els.every((e) => ['/requests', '/policies', '/hr/leave', '/hr/edits', '/hr/claims', '/hr/settings'].includes(e.closest('a').getAttribute('href'))))));
   // themes
   await H.click('.side .thsw button:has-text("Dark")'); await H.waitForTimeout(300);
   ok('Dark mode switch applies instantly', (await H.getAttribute('html', 'data-theme')) === 'dark');
@@ -657,7 +671,7 @@ await step('hr-settings', async () => {
   await go(H, '/attendance?m=' + hol.slice(0, 7)); ok('Holiday appears on calendars', /Holiday/.test(await H.locator(`button.cd[title^="${fmtShort(hol)}"]`).textContent()));
   await go(H, '/hr/settings'); await H.locator('label', { hasText: 'Grace period' }).locator('input').fill('15'); await H.click('button:has-text("Save rules")'); await toast(H);
   // leave types
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/leave-types');
   const ltRows = () => H.locator('#leave-types .lt-row:not(.lt-head):not(.lt-fixed)');
   ok('Leave types card lists casual, earned and medical, plus built-in LWP', (await ltRows().count()) === 3 && /Leave without pay/.test(await H.textContent('#leave-types .lt-fixed')));
   await H.click('#leave-types button:has-text("Add leave type")');
@@ -680,19 +694,20 @@ await step('hr-settings', async () => {
   await P.click('main .toolbar button:has-text("Apply leave")');
   await P.waitForSelector('.sheet select');
   ok('New type is offered when applying', (await P.locator('.sheet select >> nth=1').locator('option[value="bereavement"]').count()) === 1); await P.keyboard.press('Escape');
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/leave-types');
   await ltRows().nth(2).locator('button[aria-label^="Remove"]').click(); await H.click('#leave-types button:has-text("Save leave types")');
   ok('A type already used (medical) can’t be removed', /already been used/.test(await toast(H)));
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/leave-types');
   await ltRows().nth(3).locator('input[aria-label="Offered"]').uncheck(); await H.click('#leave-types button:has-text("Save leave types")'); await toast(H);
   await go(P, '/leave'); await P.click('main .toolbar button:has-text("Apply leave")');
   await P.waitForSelector('.sheet select');
   ok('Retired type is no longer offered', (await P.locator('.sheet select >> nth=1').locator('option[value="bereavement"]').count()) === 0); await P.keyboard.press('Escape');
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/leave-types');
   await ltRows().nth(3).locator('button[aria-label^="Remove"]').click(); await ltRows().nth(2).locator('input[aria-label="Days per year"]').fill('7');
   await H.click('#leave-types button:has-text("Save leave types")');
   ok('An unused type can be removed', /Leave types saved/.test(await toast(H)) && !(await one("select value->'leaveTypes' lt from app_config where key='settings'")).lt.some((x) => x.id === 'bereavement'));
   // add person -> registers with that email -> linked automatically
+  await go(H, '/hr/settings/team');
   await H.click('button:has-text("Add person")');
   await H.locator('.sheet label', { hasText: 'Full name' }).locator('input').fill('Tanvi Desai');
   await H.locator('.sheet label', { hasText: 'Role' }).locator('input').fill('College Marketing');
@@ -704,7 +719,7 @@ await step('hr-settings', async () => {
   await r.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 }).catch(() => {});
   ok('Person added by HR links automatically on first sign-in (no pending)', r.url().endsWith('/home'), r.url());
   // pending registration from section 1: approve
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/team');
   const pend = H.locator('#pending li', { hasText: 'Meera' });
   await pend.locator('input[aria-label=Role]').fill('Content Writer'); await pend.locator('button:has-text("Add to team")').click();
   ok('Approve a pending registration', /added to the team/.test(await toast(H)));
@@ -713,13 +728,13 @@ await step('hr-settings', async () => {
   const reg = await newPage(); await go(reg, '/signin'); await reg.click('button.link:has-text("Create your password")');
   await reg.fill('input[name=email]', 'chitra.personal@gmail.com'); await reg.fill('input[name=name]', 'Chitra N'); await reg.fill('input[name=password]', 'chitra-pass-1'); await reg.click('button.btn.primary.xl');
   await reg.waitForURL('**/pending', { timeout: 15000 }).catch(() => {});
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/team');
   const pc = H.locator('#pending li', { hasText: 'Chitra N' });
   await pc.locator('select[aria-label^="Link"]').selectOption({ label: 'Chitra' }); await pc.locator('button:has-text("Link")').click();
   ok('Link a registration to an existing roster entry', /Linked/.test(await toast(H)));
   const c = await login('chitra.personal@gmail.com', { pw: 'chitra-pass-1' }); ok('Linked person signs in to their existing record', c.url().endsWith('/home') && /Chitra/.test(await c.textContent('.sb-me b')));
   // rename (NAME-4) and deactivate
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/team');
   let rr = await rowFor(H, 'Vritee');
   await rr.locator('input[aria-label="Display name"]').fill('Vriti'); await rr.locator('button:has-text("Save")').click(); await toast(H);
   ok('NAME-4: rename in Settings changes the display name', (await one('select full_name from people where id=$1', [ids.Vritee])).full_name === 'Vriti');
@@ -729,10 +744,11 @@ await step('hr-settings', async () => {
   await k.waitForSelector('.err'); ok('Deactivated person can’t sign in', /closed/.test(await k.textContent('.err')));
   await go(H, '/team'); ok('Deactivated person leaves the team list', !/Kavi/.test(await H.textContent('.pulse')));
   // HR (not superadmin) limits
-  await go(H, '/hr/settings');
+  await go(H, '/hr/settings/team');
   rr = await rowFor(H, 'Radhika');
   await rr.locator('button:has-text("More")').click();
   ok('HR can’t grant HR access', await rr.locator('label:has-text("HR access") input').isDisabled());
+  await go(H, '/hr/settings/accounts');
   ok('HR can’t reset a superadmin’s login', /managed by a superadmin/.test(await H.textContent('#accounts li:has-text("Suketu")')));
   await H.locator('#accounts li', { hasText: 'Aditya' }).locator('button:has-text("Reset password")').click();
   await H.waitForSelector('.temp-pw'); const temp = (await H.textContent('.temp-pw')).trim(); await H.click('.sheet button:has-text("Done")');
@@ -748,13 +764,14 @@ await step('superadmin', async () => {
   const S = await login('harsh@example.com', { role: 'hr' }); await closeGuide(S);
   ok('Logged in as Superadmin', (await S.textContent('.rolesw b')) === 'Superadmin');
   ok('Superadmin has their own clock card', (await S.locator('#sec-checkin').count()) === 1);
-  await go(S, '/hr/settings');
+  await go(S, '/hr/settings/team');
   const rr = await rowFor(S, 'Radhika');
   await rr.locator('button:has-text("More")').click(); await rr.locator('label:has-text("HR access") input').check(); await rr.locator('button:has-text("Save")').click();
   ok('Superadmin grants HR access', /Saved/.test(await toast(S)));
   const rd = await login('radhika@example.com', { role: 'hr' }); ok('New HR person can sign in as HR (QR setup)', rd.url().endsWith('/home') && (await rd.textContent('.rolesw b')) === 'HR');
   const me = await rowFor(S, 'Harsh');
   await me.locator('button:has-text("More")').click(); ok('Superadmin can’t remove their own superadmin access', await me.locator('label:has-text("Superadmin") input').isDisabled());
+  await go(S, '/hr/settings/accounts');
   await S.locator('#accounts li', { hasText: 'Krish' }).locator('button:has-text("Reset 2-step")').click();
   ok('Superadmin resets someone’s 2-step verification', /2-step verification reset/.test(await toast(S)));
   delete secrets['krish@example.com'];
@@ -803,7 +820,7 @@ await step('ids', async () => {
   await q("delete from audit_log where action like 'ids.%'");
 
   const k = await login('khushi@example.com'); await closeGuide(k);
-  await go(k, '/profile');
+  await go(k, '/profile/bank');
   const S = '#bank-ids';
   ok('Profile has an encrypted "Bank and ID details" section', await k.locator(S).isVisible() && /Encrypted/.test(await k.textContent(S)));
   ok('Old "don’t enter Aadhaar" note is gone', !(await k.content()).includes('Don’t enter Aadhaar'));
@@ -835,7 +852,7 @@ await step('ids', async () => {
   ok('Decrypts with DATA_KEY to what was typed (normalised)', dec.pan === PAN && dec.aadhaar === AAD && dec.bankAcct === ACCT && dec.ifsc === 'HDFC0001234' && dec.acctType === 'Savings');
   ok('Audit log records which fields changed, not the values', await (async () => { const a = await one("select detail from audit_log where action='ids.save' and target_id=$1", [kid]); return a && a.detail.fields.includes('pan') && !JSON.stringify(a.detail).includes(PAN); })());
 
-  await go(k, '/profile');
+  await go(k, '/profile/bank');
   const html = await k.content();
   ok('Page sends only masked numbers to the browser', ![PAN, AAD, ACCT].some((x) => html.includes(x)) && html.includes('XXXX XXXX ' + AAD.slice(-4)) && html.includes('XXXXXX' + PAN.slice(-4)));
   ok('Bank name and IFSC are shown as saved', (await k.inputValue(S + ' input[name="id-ifsc"]')) === 'HDFC0001234');
@@ -854,7 +871,7 @@ await step('ids', async () => {
   await go(h, '/hr/records');
   const tr = h.locator('tr', { hasText: await codeOf('Khushi') });
   ok('Records list shows Bank & ID status', (await tr.textContent()).includes('Bank, PAN, Aadhaar') && (await h.content()).includes('Bank &amp; ID'));
-  await go(h, '/hr/records/' + kid);
+  await go(h, '/hr/records/' + kid + '/bank');
   ok('HR sees the masked numbers on the employee record', (await h.content()).includes('XXXXXX' + PAN.slice(-4)) && !(await h.content()).includes(PAN));
   await h.click(S + ' button:has-text("Show full numbers")');
   await h.waitForFunction((v) => document.querySelector('#bank-ids input[name="id-aadhaar"]')?.value === v, AAD, { timeout: 5000 }).catch(() => {});
@@ -865,9 +882,9 @@ await step('ids', async () => {
   ok('HR can remove a number (reveal, clear, save)', dec3.aadhaar === '' && dec3.pan === PAN);
 
   const v = await login('vritee@example.com'); await closeGuide(v);
-  await go(v, '/profile');
+  await go(v, '/profile/bank');
   ok('Another employee sees none of it', !(await v.content()).includes(PAN.slice(-4) + '<') && !(await v.content()).includes('KHUSH'));
-  await go(v, '/hr/records/' + kid);
+  await go(v, '/hr/records/' + kid + '/bank');
   ok('Employees can’t open employee records', !v.url().includes('/hr/records'));
 });
 
@@ -1267,8 +1284,10 @@ await step('claims', async () => {
   ok('Employees don’t see the HR review list', (await (await go(K, '/reimbursements'), K.locator('#review')).count()) === 0); await closeGuide(K);
 
   const H = await login('krish@example.com', { role: 'hr' }); await closeGuide(H);
-  await go(H, '/hr'); await closeGuide(H); ok('HR desk to-do lists the claim', /1 reimbursement claim waiting for a decision/.test(await H.locator('main').innerText()));
-  await go(H, '/reimbursements'); await closeGuide(H);
+  await go(H, '/hr'); await closeGuide(H); ok('HR desk to-do lists the claim', /1 reimbursement claim to decide/.test(await H.locator('main').innerText()));
+  ok('Claims menu item shows a count', (await H.locator('.side a.nv[href="/hr/claims"] .nb').textContent().catch(() => '')) === '1');
+  await go(H, '/reimbursements'); ok('HR’s own Reimbursements page has no review list', (await H.locator('#review').count()) === 0);
+  await go(H, '/hr/claims'); await closeGuide(H);
   const row = H.locator(`#review li[data-claim="${c.id}"]`);
   ok('HR sees the claim with amount and name', /₹450 · .*Puneet/.test(await row.innerText()));
   await row.locator('button[name=c-reject]').click(); await row.locator('button:has-text("Send")').click();
@@ -1300,6 +1319,7 @@ await step('claims', async () => {
   await H.setInputFiles('input[name=c-file]', { name: 'b.png', mimeType: 'image/png', buffer: PNG });
   await H.waitForSelector('img.rcpt-prev', { timeout: 8000 }).catch(() => {});
   await H.click('button[name=c-submit]'); await toast(H);
+  await go(H, '/hr/claims');
   const own = await one("select id from reimbursements where person_id = (select id from people where email='krish@example.com') order by id desc limit 1");
   await H.waitForSelector(`#review li[data-claim="${own.id}"]`, { timeout: 8000 }).catch(() => {});
   const ownRow = H.locator(`#review li[data-claim="${own.id}"]`);
@@ -1375,7 +1395,7 @@ await step('mobile', async () => {
   ok('Bottom bar visible on phones', await m.locator('.bnav').isVisible());
   await m.click('.bnav a:has-text("More")'); await m.waitForSelector('.mmenu', { timeout: 5000 }).catch(() => {}); ok('"More" opens the full menu (9 links, no Team section for employees)', (await m.locator('.mmenu a.nv').count()) === 9 && (await m.locator('.mmenu a[href="/team"]').count()) === 0);
   const hm = await login('krish@example.com', { role: 'hr', width: 390 });
-  for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
+  for (const u of ['/hr', '/team', '/sheet', '/reviews', '/hr/records', '/hr/settings', '/hr/settings/team', '/hr/settings/accounts', '/hr/leave', '/hr/edits', '/hr/claims', '/profile/bank', '/hr/compliance']) { await go(hm, u); const sw = await hm.evaluate(() => document.documentElement.scrollWidth); ok(`AC14: ${u} has no horizontal scroll at 390px`, sw <= 390, `scrollWidth ${sw}`); }
 });
 
 if (sunday) await q("update app_config set value=$1 where key='settings'", [sBase]);
