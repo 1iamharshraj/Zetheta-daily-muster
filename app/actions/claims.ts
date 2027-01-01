@@ -31,7 +31,7 @@ export async function submitClaim(v: { spentOn: string; amount: string; category
   if (receipt.length > RECEIPT_MAX) return { error: 'That file is too big. Use a photo or a PDF under 2 MB.' };
   const [c] = await db.insert(t.reimbursements).values({ personId: me.id, spentOn, amountPaise, category, note, receipt }).returning({ id: t.reimbursements.id });
   await audit(me.id, 'claim.submit', me.id, { id: c.id, amount: amountPaise, category });
-  await notifyHr('claim', `Reimbursement claim from ${shortName(me.fullName)}`, `${rupees(amountPaise)} · ${category} · ${note}`, '/reimbursements#review');
+  await notifyHr('claim', `Reimbursement claim from ${shortName(me.fullName)}`, `${rupees(amountPaise)} · ${category} · ${note}`, '/hr/claims');
   refresh();
   return { ok: `Claim for ${rupees(amountPaise)} sent to HR. You’ll be told when it’s decided.` };
 }

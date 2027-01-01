@@ -122,14 +122,11 @@ function ReviewRow({ c, mine }: { c: Claim; mine: boolean }) {
   );
 }
 
-export function ClaimsClient({ mine, review, today, meId }: { mine: Claim[]; review: Claim[] | null; today: string; meId: number }) {
+export function ClaimsClient({ mine, today }: { mine: Claim[]; today: string }) {
   const [open, setOpen] = useState(false);
   const { run, pending } = useAction();
   const owed = mine.filter((c) => c.status === 'approved').reduce((n, c) => n + c.amountPaise, 0);
   const waiting = mine.filter((c) => c.status === 'pending').reduce((n, c) => n + c.amountPaise, 0);
-  const toDecide = review?.filter((c) => c.status === 'pending') || [];
-  const toPay = review?.filter((c) => c.status === 'approved') || [];
-  const done = review?.filter((c) => c.status === 'paid' || c.status === 'rejected') || [];
   return (
     <>
       <div className="toolbar">
@@ -141,18 +138,6 @@ export function ClaimsClient({ mine, review, today, meId }: { mine: Claim[]; rev
         <div className={owed ? 'ok' : ''}><b>{rupees(owed)}</b><span>Approved, to be paid</span></div>
         <div><b>{rupees(mine.filter((c) => c.status === 'paid').reduce((n, c) => n + c.amountPaise, 0))}</b><span>Paid to you</span></div>
       </div>
-      {review && (
-        <section className="card" id="review">
-          <div className="sec-h"><h3>Claims to review</h3>{toDecide.length ? <Chip c="warn">{toDecide.length} waiting</Chip> : <span className="count">none waiting</span>}</div>
-          {toDecide.length + toPay.length ? <ul className="reqs">{[...toDecide, ...toPay].map((c) => <ReviewRow key={c.id} c={c} mine={c.personId === meId} />)}</ul>
-            : <p className="hint">Nothing to decide. New claims show up here and in HR notifications.</p>}
-          {done.length > 0 && (
-            <details className="rq-done"><summary>Decided in the last 90 days ({done.length})</summary>
-              <ul className="reqs">{done.map((c) => <ReviewRow key={c.id} c={c} mine={false} />)}</ul>
-            </details>
-          )}
-        </section>
-      )}
       <section className="card" id="mine">
         <div className="sec-h"><h3>Your claims</h3><span className="count">{mine.length}</span></div>
         {mine.length ? (
@@ -174,6 +159,33 @@ export function ClaimsClient({ mine, review, today, meId }: { mine: Claim[]; rev
       </section>
       <p className="note">There’s no overtime or other extra pay. Approved reimbursements are the only payments on top of your salary.</p>
       {open && <NewClaim today={today} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** HR: claims waiting for a decision or payment, plus the last 90 days. */
+export function ClaimsReview({ review, meId }: { review: Claim[]; meId: number }) {
+  const toDecide = review.filter((c) => c.status === 'pending');
+  const toPay = review.filter((c) => c.status === 'approved');
+  const done = review.filter((c) => c.status === 'paid' || c.status === 'rejected');
+  const sum = (cs: Claim[]) => rupees(cs.reduce((n, c) => n + c.amountPaise, 0));
+  return (
+    <>
+      <div className="strip">
+        <div className={toDecide.length ? 'warn' : ''}><b>{toDecide.length}</b><span>To decide · {sum(toDecide)}</span></div>
+        <div className={toPay.length ? 'warn' : ''}><b>{toPay.length}</b><span>Approved, not paid · {sum(toPay)}</span></div>
+        <div><b>{sum(done.filter((c) => c.status === 'paid'))}</b><span>Paid, last 90 days</span></div>
+      </div>
+      <section className="card" id="review">
+        <div className="sec-h"><h3>Claims to review</h3>{toDecide.length ? <Chip c="warn">{toDecide.length} waiting</Chip> : <span className="count">none waiting</span>}</div>
+        {toDecide.length + toPay.length ? <ul className="reqs">{[...toDecide, ...toPay].map((c) => <ReviewRow key={c.id} c={c} mine={c.personId === meId} />)}</ul>
+          : <p className="hint">Nothing to decide. New claims show up here and in HR notifications.</p>}
+        {done.length > 0 && (
+          <details className="rq-done"><summary>Decided in the last 90 days ({done.length})</summary>
+            <ul className="reqs">{done.map((c) => <ReviewRow key={c.id} c={c} mine={false} />)}</ul>
+          </details>
+        )}
+      </section>
     </>
   );
 }
