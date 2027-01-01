@@ -176,7 +176,7 @@ export async function requestReset(_: R | undefined, fd: FormData): Promise<R> {
         `/signin/reset?t=${encodeURIComponent(resetToken(p.id, p.passwordHash))}`);
     } catch { /* HR is told anyway */ }
   }
-  await notifyHr('password', 'Password reset requested', `${shortName(p.fullName)} (${p.empNo}) forgot their password. Reset it from Settings → Accounts.`, '/hr/settings#accounts');
+  await notifyHr('password', 'Password reset requested', `${shortName(p.fullName)} (${p.empNo}) forgot their password. Reset it from Settings → Accounts.`, '/hr/settings/accounts');
   return done;
 }
 

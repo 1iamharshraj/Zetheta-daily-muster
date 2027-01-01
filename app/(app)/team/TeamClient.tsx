@@ -109,7 +109,7 @@ export function TeamClient({ d, today, serverNow, rows, attn, workday = true }: 
             {attn.length ? (
               <section className="card"><div className="sec-h"><h3>Needs your attention</h3><span className="count">{attn.length} item{attn.length > 1 ? 's' : ''}</span></div>
                 <ul className="alist">{attn.map((a, j) => {
-                  const href = a.id ? `/team/${a.id}` : '/hr/settings#pending';
+                  const href = a.id ? `/team/${a.id}` : '/hr/settings/team';
                   return (
                     <li key={j} className="clickable" onClick={() => router.push(href)}>
                       <span className={'adot ' + a.c} aria-hidden="true" /><Link className="link" href={href}>{a.name}</Link>
