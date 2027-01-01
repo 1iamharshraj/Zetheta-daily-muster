@@ -19,12 +19,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const today = await getToday();
   const [hr, s, day, lv, waiting, reqs, pols, jar] = await Promise.all([
     getHr(me.id), getSettings(), getDay(me.id, today), liveLeaveOn(me.id, today),
-    // Everything waiting for HR: leave requests (grouped like the HR desk), past-day edits, new sign-ups, reimbursement claims.
-    hrView ? db.execute<{ n: string }>(sql`select (
-        (select count(distinct (person_id, applied_at, kind, half)) from leaves where status = 'pending')
-      + (select count(*) from day_logs where edit->>'status' = 'pending')
-      + (select count(*) from people where status = 'pending')
-      + (select count(*) from reimbursements where status = 'pending'))::text as n`) : null,
+    // Waiting for HR, one badge per page: leave requests (grouped like the list), past-day edits, claims, new sign-ups.
+    hrView ? db.execute<{ leave: number; edits: number; claims: number; signups: number }>(sql`select
+        (select count(distinct (l.person_id, l.applied_at, l.kind, l.half)) from leaves l join people p on p.id = l.person_id and p.status = 'active' where l.status = 'pending')::int as leave,
+        (select count(*) from day_logs d join people p on p.id = d.person_id and p.status = 'active' where d.edit->>'status' = 'pending')::int as edits,
+        (select count(*) from reimbursements where status = 'pending')::int as claims,
+        (select count(*) from people where status = 'pending')::int as signups`) : null,
     db.execute<{ n: string }>(sql`select count(*)::text as n from task_requests where to_id = ${me.id} and status = 'pending'`),
     // Policies everyone must acknowledge that I haven't acknowledged (current version).
     db.execute<{ n: string }>(sql`select count(*)::text as n from policies p where p.must_ack and not p.archived
@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <Shell
       me={{ name: shortName(me.fullName), empNo: me.empNo, photo: me.photo, role: me.sessionRole, pct, superadmin: me.isSuperadmin }}
-      state={state} hrCount={waiting ? +waiting.rows[0].n : 0} reqCount={+reqs.rows[0].n} polCount={+pols.rows[0].n} theme={asTheme(jar.get(THEME_COOKIE)?.value)}
+      state={state} badges={{ '/requests': +reqs.rows[0].n, '/policies': +pols.rows[0].n, ...(waiting ? { '/hr/leave': waiting.rows[0].leave, '/hr/edits': waiting.rows[0].edits, '/hr/claims': waiting.rows[0].claims, '/hr/settings': waiting.rows[0].signups } : {}) }} theme={asTheme(jar.get(THEME_COOKIE)?.value)}
       rail={jar.get(SIDE_COOKIE)?.value === 'rail'}
     >
       {children}
