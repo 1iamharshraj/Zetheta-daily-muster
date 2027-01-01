@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
       for (const h of ppl.filter((p) => p.isHr)) {
         const ins = await db.insert(t.reminderLog).values({ personId: h.id, date: k, kind: 'assign-hr' }).onConflictDoNothing().returning();
         if (!ins.length) continue;
-        await deliver(h, `Assign work for ${fmtShort(next)}`, `${idle.length} ${idle.length === 1 ? 'person has' : 'people have'} nothing assigned yet: ${idle.slice(0, 8).join(', ')}${idle.length > 8 ? '…' : ''}`, '/hr', { email: false, push: s.reminders?.push !== false });
+        await deliver(h, `Assign work for ${fmtShort(next)}`, `${idle.length} ${idle.length === 1 ? 'person has' : 'people have'} nothing assigned yet: ${idle.slice(0, 8).join(', ')}${idle.length > 8 ? '…' : ''}`, '/tasks', { email: false, push: s.reminders?.push !== false });
         sent.push(`${h.empNo}:assign-hr`);
       }
     }

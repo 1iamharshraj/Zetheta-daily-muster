@@ -182,7 +182,7 @@ export async function applyLeave(input: { from: string; to: string; half: boolea
   const ks = days.filter((k) => !skip.has(k));
   if (!ks.length) return { error: 'You already have leave or a check-in on those days.' };
   await db.insert(t.leaves).values(ks.map((date) => ({ personId: me.id, date, half, kind, reason, appliedAt: nowIso, status: 'pending' as const })));
-  await notifyHr('leave', `${shortName(me.fullName)} applied for leave`, `${ks.length} day${ks.length > 1 ? 's' : ''} from ${fmtShort(ks[0])}${reason ? ': ' + reason : ''}`, '/hr');
+  await notifyHr('leave', `${shortName(me.fullName)} applied for leave`, `${ks.length} day${ks.length > 1 ? 's' : ''} from ${fmtShort(ks[0])}${reason ? ': ' + reason : ''}`, '/hr/leave');
   refresh();
   const unplanned = keyOf(nowIso) >= ks[0] && !lt.noNotice;
   return { ok: `Leave requested for ${ks.length} working day${ks.length > 1 ? 's' : ''}. HR will approve it.${unplanned ? ' Same-day leave counts as unplanned.' : ''}` };
@@ -223,7 +223,7 @@ export async function editDay(v: EditInput): Promise<R> {
     if (lv && lv.half === half) { await db.update(t.leaves).set({ reason: reason || lv.reason, kind }).where(eq(t.leaves.id, lv.id)); return; }
     await cancelLive();
     await db.insert(t.leaves).values({ personId: me.id, date: k, half, kind, reason, appliedAt: nowIso, status: 'pending' });
-    await notifyHr('leave', `${shortName(me.fullName)} applied for leave`, `${half ? 'Half day' : 'Full day'} on ${fmtShort(k)}${reason ? ': ' + reason : ''}`, '/hr');
+    await notifyHr('leave', `${shortName(me.fullName)} applied for leave`, `${half ? 'Half day' : 'Full day'} on ${fmtShort(k)}${reason ? ': ' + reason : ''}`, '/hr/leave');
   };
 
   if (!st) return { error: 'Pick a status first.' };
@@ -265,7 +265,7 @@ export async function editDay(v: EditInput): Promise<R> {
     if (st === 'half') { if (isWorkday(s, k)) await requestLeave(true); } else if (lv && lv.half) await cancelLive();
     else if (lv && !lv.half) await cancelLive();
     await upsertDay(me.id, k, p);
-    if (p.edit) await notifyHr('edit', `${shortName(me.fullName)} edited ${fmtShort(k)}`, reason, '/hr');
+    if (p.edit) await notifyHr('edit', `${shortName(me.fullName)} edited ${fmtShort(k)}`, reason, '/hr/edits');
   }
   refresh();
   return { ok: fut ? 'Saved to your plan.' : 'Saved. HR can see this change.' };
